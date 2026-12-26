@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.netlify/
+temporary screenshots/
+*.local
+.env*
+.claude/settings.local.json
+IMPROVEDESIGN.md

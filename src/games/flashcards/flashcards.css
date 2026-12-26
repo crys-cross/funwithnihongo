@@ -1,0 +1,359 @@
+.modes, .round {
+  position: fixed;
+  inset: var(--visible-top, 0) 0 auto;
+  height: var(--visible-height, 100dvh);
+  padding: calc(var(--edge-top) + 4.25rem) var(--edge) var(--edge-bottom);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+/* Choosing solo or coop: two LED curtains, side by side. */
+.modes { gap: clamp(1rem, 3vh, 2.25rem); justify-content: center; overflow-y: auto; }
+.modes h1 { font: 400 clamp(1.75rem, 7vw, 3rem) / 1.1 var(--font-sign); text-align: center; text-shadow: var(--shade-text); }
+.curtains { display: grid; grid-template-columns: 1fr 1fr; gap: 0.625rem; width: 100%; max-width: 40rem; }
+.curtain {
+  --dot: clamp(3px, 0.95vw, 6px);
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 1.25rem 0.75rem 1.5rem;
+  border: 0;
+  border-top: 0.5rem solid var(--persimmon);
+  background-color: var(--night-deep);
+  background-image: radial-gradient(circle, var(--night) 45%, transparent 50%);
+  background-size: var(--dot) var(--dot);
+  cursor: pointer;
+  transform-origin: top;
+  transition: transform var(--quick);
+}
+.curtain::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  opacity: 0;
+  background-image: radial-gradient(circle, var(--dusk) 45%, transparent 50%);
+  background-size: var(--dot) var(--dot);
+  transition: opacity var(--quick);
+}
+.curtain:hover::before, .curtain:focus-visible::before { opacity: 1; }
+.curtain:hover { transform: scaleY(1.02) rotate(-0.4deg); }
+.curtain:active { transform: scaleY(0.97); }
+.curtain-kana { font: 1rem var(--font-led); color: var(--current); }
+.curtain-text { display: grid; }
+.led { width: calc(var(--dot) * 16); height: calc(var(--dot) * 16); fill: var(--current); }
+.curtain strong { margin-top: 0.75rem; font: 400 1.5rem / 1.2 var(--font-sign); }
+.curtain-blurb { font-size: var(--text-s); line-height: 1.35; }
+
+/* A round. The card space takes whatever the keyboard leaves. */
+.round { container: round / size; gap: 0.5rem; padding-top: var(--edge-top); padding-bottom: max(0.75rem, env(safe-area-inset-bottom)); }
+.round-bar { display: flex; align-items: center; gap: 0.5rem; width: 100%; min-height: 3rem; }
+/* Fits between the buttons, two on each side: 16rem is their width with some air. The divisor is the time's width in ems. */
+.clock { --size: min(2rem, (100vw - 16rem) / 3); position: absolute; left: 50%; translate: -50% 0; display: grid; justify-items: center; font: 400 var(--size) / 1 var(--font-sign); font-variant-numeric: tabular-nums; text-shadow: var(--shade-text); }
+.clock.is-long { --size: min(2rem, (100vw - 16rem) / 3.9); }
+.clock small { font: 500 var(--text-s) / 1 var(--font-text); }
+.clock.is-closing { color: var(--lamp); }
+.clock.is-closing span { animation: beat 400ms ease-out; }
+
+.boards { container: boards / size; position: relative; flex: 1; min-height: 0; width: 100%; max-width: 64rem; display: flex; gap: 0.5rem; }
+.board { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; align-items: center; }
+.tint-persimmon { --tint: var(--persimmon); }
+.tint-current { --tint: var(--current); }
+.tint-lamp { --tint: var(--lamp); }
+
+.lantern-string { --w: 1.75rem; --h: 2.2rem; position: relative; z-index: 1; width: min(100%, 32rem); height: 3.75rem; flex: none; }
+.lantern-string svg { position: absolute; inset: 0 0 auto; width: 100%; height: 1rem; overflow: visible; fill: none; stroke: var(--paper); stroke-width: 1.5; opacity: 0.55; }
+.lantern-string svg path { vector-effect: non-scaling-stroke; }
+.lanterns { position: absolute; inset: 0; }
+.lantern-string i {
+  position: absolute;
+  left: var(--at);
+  top: calc(var(--drop) * 0.7rem + 0.15rem);
+  width: var(--w);
+  height: var(--h);
+  margin-left: calc(var(--w) / -2);
+  border-radius: 50% / 42%;
+  border-block: 0.25rem solid var(--night-deep);
+  background: var(--dusk);
+  transform-origin: 50% -0.4rem;
+  animation: sway 2.6s ease-in-out calc(var(--n) * -0.7s) infinite alternate;
+}
+.lantern-string i::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50% / 34%;
+  opacity: 0;
+  background:
+    repeating-linear-gradient(transparent 0 0.24rem, color-mix(in srgb, var(--night-deep) 22%, transparent) 0.24rem 0.3rem),
+    radial-gradient(ellipse, var(--paper) 10%, var(--tint) 78%);
+  box-shadow: 0 0 1.25rem var(--tint);
+}
+/* Lights when the spark gets there. */
+.lantern-string i.lit::after { opacity: 1; animation: light 420ms cubic-bezier(0.2, 1.6, 0.4, 1) 300ms backwards; }
+
+/* A full string flares, then lets go. SkyLanterns takes over from the same places. */
+.is-full { animation: let-go 260ms ease-in 620ms forwards; }
+.is-full::before {
+  content: '';
+  position: absolute;
+  inset: -1.5rem -2rem -1rem;
+  background: radial-gradient(ellipse, color-mix(in srgb, var(--lamp) 55%, transparent), transparent 70%);
+  opacity: 0;
+  animation: flare 620ms ease-in-out 260ms;
+}
+.is-new { animation: hang 380ms cubic-bezier(0.2, 0.9, 0.3, 1.1) 950ms backwards; }
+
+.card-space { position: relative; flex: 1; min-height: 0; width: 100%; container-type: size; display: grid; place-items: center; perspective: 60rem; }
+.card {
+  --h: min(100cqh, 27rem, 118cqw);
+  grid-area: 1 / 1;
+  position: relative;
+  height: var(--h);
+  aspect-ratio: 4 / 5;
+  display: grid;
+  place-items: center;
+  color: var(--night-deep);
+  background: linear-gradient(160deg, var(--paper) 55%, color-mix(in srgb, var(--lamp) 30%, var(--paper)));
+  border-bottom: calc(var(--h) * 0.022) solid var(--tint);
+  box-shadow: 0 1rem 3rem color-mix(in srgb, var(--night-deep) 70%, transparent);
+  animation: deal 260ms cubic-bezier(0.2, 0.9, 0.3, 1.1);
+}
+.card b { font: 600 calc(var(--h) * 0.56) / 1 var(--font-card); translate: 0 -6%; }
+.card b[data-length='2'] { font-size: calc(var(--h) * 0.4); letter-spacing: -0.08em; }
+.card-script, .card-answer { position: absolute; inset: auto 0 5%; text-align: center; font-size: max(0.8125rem, calc(var(--h) * 0.05)); }
+.card-answer { font-weight: 900; font-size: max(0.9375rem, calc(var(--h) * 0.075)); line-height: 1.15; padding: 0 4%; }
+.leaving { grid-area: 1 / 1; z-index: 2; display: grid; place-items: center; pointer-events: none; }
+/* The answered card burns down to a spark, which flies up and lights its lantern. */
+.card.is-leaving { animation: ignite 170ms ease-in forwards; }
+.card.is-leaving::after { content: ''; position: absolute; inset: 0; background: radial-gradient(circle, var(--paper), var(--tint)); animation: glow-up 150ms ease-in both; }
+.spark { grid-area: 1 / 1; animation: spark-x 260ms linear 70ms both; }
+.spark i { display: block; width: 1.125rem; height: 1.125rem; border-radius: 50%; background: radial-gradient(circle, var(--paper) 35%, var(--tint)); box-shadow: 0 0 1.5rem 0.5rem var(--tint); animation: spark-y 260ms cubic-bezier(0.35, 0, 0.35, 1) 70ms both; }
+.card.is-done { color: var(--paper); background: none; border: 0; box-shadow: none; }
+
+.board-score { position: relative; z-index: 1; display: flex; align-items: baseline; justify-content: center; gap: 0.5rem; min-height: 2.75rem; text-shadow: var(--shade-text); }
+.board-score strong { font: 400 2.25rem / 1.2 var(--font-sign); color: var(--tint); font-variant-numeric: tabular-nums; animation: beat 320ms ease-out; }
+.board-label { font-weight: 900; }
+
+.countdown { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
+.countdown b { font: 600 min(45vh, 60vw, 18rem) / 1 var(--font-card); color: var(--lamp); text-shadow: var(--shade-text); animation: stamp 900ms cubic-bezier(0.1, 0.9, 0.2, 1) forwards; }
+
+/* The text stays centered until it's long, then gives way to the stall cat's place at the end of the row. */
+.last-card {
+  --perch: 6rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(calc(100% - var(--perch))) minmax(var(--perch), 1fr);
+  flex: none;
+  width: 100%;
+  max-width: 34rem;
+  min-height: 1.6em;
+  font-size: var(--text-s);
+  text-shadow: var(--shade-text);
+}
+.last-card p { grid-column: 2; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.last-card.is-wordy { align-items: end; min-height: 2.8em; }
+.is-wordy p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; line-height: 1.4; text-align: center; text-wrap: balance; }
+.last-hint { display: none; }
+.perch { grid-column: 3; justify-self: end; width: var(--perch); }
+@media (min-width: 600px) { .last-card { --perch: 8rem; } }
+.last-card b { font: 600 1.25rem / 1 var(--font-card); margin-right: 0.25rem; }
+
+/* What you type lights up on LED cloth. */
+.answer { display: flex; gap: 0.5rem; width: 100%; max-width: 34rem; flex: none; }
+.answer input {
+  flex: 1;
+  min-width: 0;
+  height: 3.5rem;
+  padding: 0 1rem;
+  border: 2px solid var(--dusk);
+  border-radius: 0;
+  color: var(--current);
+  caret-color: var(--current);
+  font: 1.75rem / 1 var(--font-led);
+  background-color: var(--night-deep);
+  background-image: radial-gradient(circle, var(--night) 45%, transparent 50%);
+  background-size: 4px 4px;
+}
+/* Shrinks so "Tap to type" fits on narrow phones: 13.5rem is everything else in the row, and the hint is 5.5em wide. */
+.answer input::placeholder { font-size: min(1.75rem, (100vw - 13.5rem) / 5.6); color: color-mix(in srgb, var(--paper) 72%, var(--night-deep)); opacity: 1; }
+.answer input:focus { border-color: var(--current); outline: none; }
+.answer input::selection { background: var(--current); color: var(--night-deep); }
+.answer .plain-button { padding-inline: 0.875rem; white-space: nowrap; }
+.answer.is-wrong { animation: shake 340ms ease-in-out; }
+.answer.is-wrong input { border-color: var(--persimmon); }
+
+/* Scrolling cuts off whatever sticks out, so the padding leaves room for the main button's glow. */
+.results { margin: auto calc(var(--edge) * -1); align-self: center; width: calc(100% + var(--edge) * 2); max-width: 44rem; max-height: 100%; overflow-y: auto; display: grid; gap: 1.25rem; justify-items: center; text-align: center; padding: 3.5rem var(--edge) 2.75rem; }
+.results h1 { font: 400 clamp(2.25rem, 10vw, 4.25rem) / 1.05 var(--font-sign); text-shadow: var(--shade-text); animation: beat 500ms ease-out; }
+.final { font-size: var(--text-l); text-shadow: var(--shade-text); }
+/* On tall screens the moon is behind the score. */
+@media (max-aspect-ratio: 1) {
+  .results h1 { text-shadow: 0 0 0.375rem var(--night-deep), 0 0 1.25rem var(--night-deep); }
+  .final, .final-note { padding: 0 1rem 0.25rem; background: color-mix(in srgb, var(--night-deep) 82%, transparent); }
+}
+.final strong { font: 400 3.5rem / 1 var(--font-sign); color: var(--tint); vertical-align: -0.08em; }
+.count-up { position: relative; }
+.count-up i { opacity: 0; font-style: normal; }
+.count-up b { position: absolute; inset: 0; font-weight: inherit; text-align: center; }
+
+/* The gap above the paper is where the stall cat sits. */
+.fortune { width: min(100%, 20rem); margin-top: 5rem; }
+.omikuji {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 1rem;
+  padding: 0.625rem 1rem 0.75rem;
+  border-left: 0.625rem solid var(--persimmon);
+  color: var(--night-deep);
+  background: var(--paper);
+  text-align: left;
+  line-height: 1.35;
+  animation: land 380ms cubic-bezier(0.2, 0.9, 0.3, 1.1) 450ms backwards;
+}
+.omikuji-name { display: grid; justify-items: center; font: 400 2.75rem / 1.1 var(--font-sign); }
+.omikuji-name small { font: 600 0.875rem / 1.2 var(--font-card); }
+.omikuji strong { display: block; font-weight: 900; }
+.review { width: 100%; padding: 1rem; background: color-mix(in srgb, var(--night-deep) 85%, transparent); text-align: left; }
+.review h2 { font-size: var(--text-m); font-weight: 900; }
+.review ul { list-style: none; margin: 0.5rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 0.5rem 1rem; }
+.review li { display: flex; gap: 0.625rem; align-items: center; line-height: 1.25; }
+.review li b { font: 600 2rem / 1.2 var(--font-card); }
+.review small { display: block; font-size: 0.875rem; }
+
+/* A race: player 1 right or on top, player 2 left or below, whoever is looking. */
+.boards.is-race { flex-direction: row-reverse; gap: 1.5rem; }
+.is-race .board.is-rival { flex: 0.72; }
+.is-race .lantern-string { width: min(100%, 24rem); }
+@media (max-aspect-ratio: 1) {
+  .boards.is-race { flex-direction: column; gap: 0.375rem; }
+  .is-race .board { display: grid; grid-template: 'string string' auto 'score card' minmax(0, 1fr) / 5.25rem minmax(0, 1fr); align-items: stretch; width: 100%; }
+  .is-race .board.is-rival { flex: 0.62; }
+  .is-race .lantern-string { --w: 1.5rem; --h: 1.9rem; grid-area: string; width: 100%; height: 2.75rem; }
+  .is-race .card-space { grid-area: card; }
+  .is-race .board-score { grid-area: score; flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; line-height: 1.25; }
+}
+
+/* Little room, usually because a phone keyboard is open. */
+@container boards (max-height: 23rem) {
+  .lantern-string { --w: 1.5rem; --h: 1.9rem; height: 3rem; }
+  .is-race .lantern-string { --w: 1.125rem; --h: 1.375rem; height: 1.875rem; }
+  .is-race .board-score strong { font-size: 1.75rem; line-height: 1.1; }
+  .is-race .board-score span:last-child, .is-race .is-rival .card-script { display: none; }
+}
+
+/* A small phone with its keyboard open, or a phone on its side. The card gets the height,
+   so everything else moves beside it: the score and the last reading left, the stall cat right. */
+@container round (max-height: 25.75rem) {
+  .boards .lantern-string { --w: 1.125rem; --h: 1.375rem; height: 1.875rem; }
+  /* Fireworks open right behind these here. */
+  .board-score, .last-card { text-shadow: 0 0 0.25rem var(--night-deep), 0 0 0.75rem var(--night-deep), 0 0 0.75rem var(--night-deep); }
+
+  .boards:not(.is-race) .board { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); place-items: stretch center; max-width: 34rem; margin-inline: auto; }
+  .boards:not(.is-race) .card-space { grid-area: 2 / 1; }
+  .boards:not(.is-race) .card { --h: min(100cqh, 27rem, (100cqw - 11.5rem) * 1.25); }
+  .boards:not(.is-race) .board-score { grid-area: 2 / 1; place-self: start; flex-direction: column; align-items: flex-start; gap: 0; line-height: 1.25; }
+  .boards:not(.is-race) .board-score strong { line-height: 1.1; }
+  .boards:not(.is-race) ~ .last-card {
+    /* What the card leaves on each side: 9.375rem is the height of everything above and below it. */
+    --side: max(5.75rem, (min(100cqw, 34rem) - (100cqh - 9.375rem) * 0.8) / 2);
+    --perch: calc(var(--side) - 0.5rem);
+    position: absolute;
+    left: 50%;
+    bottom: calc(4.25rem + max(0.75rem, env(safe-area-inset-bottom)));
+    translate: -50% 0;
+    grid-template-columns: var(--perch) minmax(0, 1fr) var(--perch);
+    align-items: end;
+    width: min(100cqw, 34rem);
+    min-height: 0;
+    pointer-events: none;
+  }
+  .boards:not(.is-race) ~ .last-card p { grid-column: 1; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; white-space: normal; text-align: left; line-height: 1.25; }
+
+  .boards.is-race { flex-direction: row-reverse; gap: 0.75rem; }
+  .is-race .board, .is-race .board.is-rival { display: grid; grid-template: 'string string' auto 'score card' minmax(0, 1fr) / 3.25rem minmax(0, 1fr); align-items: stretch; }
+  .is-race .board.is-rival { flex: 0.8; }
+  .is-race .lantern-string { grid-area: string; width: 100%; }
+  .is-race .card-space { grid-area: card; }
+  .is-race .board-score { grid-area: score; flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; font-size: var(--text-s); line-height: 1.2; }
+  /* Tall enough for the stall cat to look over the answer box. */
+  .is-race ~ .last-card { align-items: end; min-height: 2.25rem; }
+  .is-race ~ .last-card p { display: block; white-space: nowrap; line-height: inherit; }
+}
+/* Two strings side by side on a narrow screen. */
+@container round (max-height: 25.75rem) and (max-width: 37.5rem) {
+  .is-race .lantern-string { --w: 0.75rem; --h: 1rem; height: 1.5rem; }
+  .is-race .lantern-string i { border-block-width: 0.125rem; }
+}
+@container round (max-height: 18.5rem) {
+  .boards:not(.is-race) ~ .last-card p { -webkit-line-clamp: 2; }
+}
+/* Hardly any room at all: the character matters more than its label. */
+@container round (max-height: 16.25rem) {
+  .boards.is-race .lantern-string { --w: 0.625rem; --h: 0.75rem; height: 1rem; }
+  .is-race .board-label { font-size: 0.8125rem; white-space: nowrap; }
+  .is-race .board-score { min-height: 0; }
+  .is-race .board-score strong { font-size: 1.5rem; line-height: 1.05; }
+  .is-race ~ .last-card { min-height: 1.75rem; }
+  .is-race ~ .answer :is(input, .plain-button) { height: 3rem; min-height: 3rem; }
+  /* The answer takes the last reading's place while it's showing. */
+  .is-race .card-answer, .is-race ~ .last-card .last-hint ~ p { display: none; }
+  .is-race .card:has(.card-answer) b { font-size: calc(var(--h) * 0.72); translate: 0; }
+  .is-race .card:has(.card-answer) b[data-length='2'] { font-size: calc(var(--h) * 0.46); }
+  .is-race ~ .last-card .last-hint { display: block; font-weight: 900; }
+  .card-script { display: none; }
+  .card:not(:has(.card-answer)) b { font-size: calc(var(--h) * 0.72); translate: 0; }
+  .card:not(:has(.card-answer)) b[data-length='2'] { font-size: calc(var(--h) * 0.46); }
+  .boards:not(.is-race) .board-score { flex-direction: row; align-items: baseline; gap: 0.375rem; }
+  .boards:not(.is-race) ~ .last-card p { -webkit-line-clamp: 1; }
+}
+
+.versus { display: flex; gap: 1rem; }
+.versus p { min-width: 8.5rem; padding: 0.75rem 1rem 1rem; background: color-mix(in srgb, var(--night-deep) 85%, transparent); border-bottom: 0.375rem solid var(--dusk); display: grid; }
+.versus p.is-winner { border-color: var(--tint); }
+.versus p > span { font-weight: 900; }
+.versus strong { font: 400 4rem / 1.1 var(--font-sign); color: var(--tint); }
+.final-note { max-width: 26rem; text-shadow: var(--shade-text); }
+
+.connecting { margin: auto; display: grid; justify-items: center; gap: 1.25rem; text-align: center; text-shadow: var(--shade-text); }
+.lantern-pulse { width: 4rem; height: 4.75rem; border-radius: 50% / 42%; border-block: 0.5rem solid var(--night-deep); background: radial-gradient(ellipse, var(--paper), var(--lamp) 75%); box-shadow: var(--glow-lamp); animation: pulse 1.4s ease-in-out infinite alternate; }
+
+.lobby { text-align: center; }
+.qr { width: min(15rem, 62vw, 38dvh); margin: 1.75rem auto; }
+.qr svg { display: block; width: 100%; height: auto; }
+.qr path[stroke] { stroke: var(--night-deep); }
+.qr path[fill] { fill: var(--paper); }
+.link-row input { width: 100%; min-height: 2.75rem; padding: 0 0.75rem; border: 2px solid var(--night-deep); border-radius: 0; background: transparent; color: inherit; font: 700 var(--text-s) var(--font-text); text-align: center; }
+
+/* A phone on its side: the fortune goes beside the score. */
+@media (max-height: 30rem) and (min-width: 600px) {
+  .results { grid-template-columns: 1fr 1fr; align-items: center; gap: 0.75rem 1.5rem; padding-block: 3.5rem 1.5rem; }
+  .results > * { grid-column: 1; }
+  .results > .fortune { grid-column: 2; grid-row: 1 / span 2; }
+  .results > .review, .results > .actions, .results > .final-note { grid-column: 1 / -1; }
+}
+@media (max-width: 599px) {
+  .results .actions > button { width: 100%; max-width: 22rem; }
+}
+
+@keyframes deal { from { opacity: 0; transform: translateY(12%) rotateX(-28deg) rotate(3deg); } }
+@keyframes land { from { opacity: 0; transform: translateY(-1rem) scale(1.35) rotate(-4deg); } }
+@keyframes ignite { 70% { opacity: 1; } to { opacity: 0; transform: scale(0.1); } }
+@keyframes glow-up { from { opacity: 0; } }
+@keyframes spark-x { from { transform: none; } to { transform: translateX(var(--x)); } }
+@keyframes spark-y { 0% { opacity: 0; transform: scale(2.4); } 15% { opacity: 1; } 92% { opacity: 1; } to { opacity: 0; transform: translateY(var(--y)) scale(0.8); } }
+@keyframes light { from { opacity: 0; transform: scale(0.5); } 45% { opacity: 1; transform: scale(1.5); } }
+@keyframes sway { from { transform: rotate(-4deg); } to { transform: rotate(4deg); } }
+@keyframes flare { 45% { opacity: 1; } }
+@keyframes let-go { to { opacity: 0; transform: translateY(-0.75rem); } }
+@keyframes hang { from { opacity: 0; transform: translateY(-1.25rem); } }
+@keyframes beat { from { transform: scale(1.3); } }
+/* The numbers fade out at the end, so without animation they'd never show. */
+[data-motion='off'] .countdown b { animation: none; }
+@keyframes stamp { from { opacity: 0; transform: scale(1.9); } 25% { opacity: 1; transform: scale(1); } 80% { opacity: 1; } to { opacity: 0; transform: scale(0.94); } }
+@keyframes shake { 20%, 60% { transform: translateX(-0.5rem); } 40%, 80% { transform: translateX(0.5rem); } }
+@keyframes pulse { from { opacity: 0.45; transform: scale(0.94); } }

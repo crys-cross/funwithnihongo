@@ -1,0 +1,44 @@
+{
+  "name": "funwithnihongo",
+  "private": true,
+  "version": "0.3.1",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "dev": "node --watch-path=netlify --watch-path=shared scripts/serve.ts dev",
+    "check": "tsc --noEmit && oxlint --deny-warnings src shared scripts netlify",
+    "test": "vitest run",
+    "start": "node scripts/serve.ts preview",
+    "build": "tsc --noEmit && vite build",
+    "kanji": "node scripts/kanji.ts"
+  },
+  "dependencies": {
+    "@fontsource/dela-gothic-one": "^6.0.0",
+    "@fontsource/dotgothic16": "^6.0.0",
+    "@fontsource/klee-one": "^6.0.0",
+    "@fontsource/zen-kaku-gothic-new": "^5.3.2",
+    "@netlify/server": "^0.2.4",
+    "@react-three/fiber": "^9.8.2",
+    "qrcode": "^1.5.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "three": "^0.188.0",
+    "wanakana": "^5.3.1",
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/qrcode": "^1.5.6",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.188.0",
+    "@types/ws": "^8.18.2",
+    "@vitejs/plugin-react": "^6.4.0",
+    "oxlint": "^1.99.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}
