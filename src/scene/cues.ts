@@ -9,8 +9,8 @@ export type Moment = 'right' | 'wrong' | 'help' | 'rival';
 export type Luck = 'great' | 'good' | 'later';
 
 export type Cue =
-  /** One right answer: a firework that opens here. */
-  | { kind: 'burst'; at: Spot; radius: number; tint: Tint }
+  /** One right answer: a firework that opens here. `sparks` gives it a shape of its own, from -1 to 1 with up being positive. `colors` replaces the usual ones. */
+  | { kind: 'burst'; at: Spot; radius: number; tint: Tint; sparks?: Spot[]; colors?: [main: string, heart: string] }
   /** A full lantern string floats off the page and into the sky. `size` is a lantern's width. */
   | { kind: 'release'; from: Spot[]; to: Spot[]; size: number; tint: Tint }
   /** The page changed. Sky lanterns, or just the ones in this color, drift to these places, clear of the card and the words. The first few are as well spread as all of them. */

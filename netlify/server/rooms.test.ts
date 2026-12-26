@@ -1,8 +1,13 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { reveal } from '../../shared/answers.ts';
 import { defaultSettings, type Settings } from '../../shared/deck.ts';
+import { brush } from '../../shared/games/brush.ts';
+import type { GameId } from '../../shared/games/types.ts';
+import { wordRules } from '../../shared/games/words.ts';
+import { encode, strokesOf } from '../../shared/ink.ts';
 import { type ClientMessage, GRACE_MS, type RoomState, type ServerMessage, winner } from '../../shared/protocol.ts';
 import { COUNTDOWN_MS } from '../../shared/round.ts';
+import { readCard } from '../../shared/words/words.ts';
 import { AWAY_MS, IDLE_MS, MAX_ROOMS, Rooms } from './rooms.ts';
 
 const settings: Settings = { ...defaultSettings, seconds: 45, hiragana: { on: true, count: 5, basic: true } };
@@ -27,9 +32,9 @@ function pair(chosen = settings) {
   const rooms = new Rooms();
   const one = player(rooms);
   const two = player(rooms);
-  one.say({ t: 'create', settings: chosen });
+  one.say({ t: 'create', game: 'flashcards', settings: chosen });
   const { code } = one.room;
-  two.say({ t: 'join', code });
+  two.say({ t: 'join', game: 'flashcards', code });
   const go = () => vi.advanceTimersByTime(COUNTDOWN_MS);
   const answer = (who: typeof one, index: number, round = who.room.round) =>
     who.say({ t: 'answer', round, index, text: reveal(who.room.deck[index]!).answers[0]!.romaji });
@@ -48,7 +53,7 @@ test('the round starts when player 2 joins, with the same deck for both', () => 
 test('two people joining at once: the first gets the seat, the second is told it is full', () => {
   const { rooms, code } = pair();
   const third = player(rooms);
-  third.say({ t: 'join', code });
+  third.say({ t: 'join', game: 'flashcards', code });
   expect(third.last('end')?.reason).toBe('full');
   expect(third.state.closed).toBe(true);
 });
@@ -140,16 +145,16 @@ test('only the host restarts, and old answers and timers cannot touch the new ro
 test('player 1 can go and share the link: the lobby waits and starts when they return', () => {
   const rooms = new Rooms();
   const one = player(rooms);
-  one.say({ t: 'create', settings });
+  one.say({ t: 'create', game: 'flashcards', settings });
   const { token } = one.last('welcome')!;
   const { code } = one.room;
   one.drop();
   vi.advanceTimersByTime(5 * 60_000);
   const two = player(rooms);
-  two.say({ t: 'join', code });
+  two.say({ t: 'join', game: 'flashcards', code });
   expect(two.room.phase).toBe('lobby');
   const back = player(rooms);
-  back.say({ t: 'resume', code, token, takeover: true });
+  back.say({ t: 'resume', game: 'flashcards', code, token, takeover: true });
   expect(back.last('welcome')?.seat).toBe(0);
   expect(two.room.phase).toBe('playing');
 });
@@ -161,7 +166,7 @@ test('a dropped player gets their seat and score back mid-round', () => {
   two.drop();
   expect(one.room.seats[1]!.here).toBe(false);
   const back = player(rooms);
-  back.say({ t: 'resume', code, token: two.last('welcome')!.token, takeover: false });
+  back.say({ t: 'resume', game: 'flashcards', code, token: two.last('welcome')!.token, takeover: false });
   expect(back.room.seats[1]).toMatchObject({ here: true, progress: { index: 1, score: 1 } });
   vi.advanceTimersByTime(AWAY_MS / 2);
   expect(back.room.phase).toBe('playing');
@@ -171,13 +176,13 @@ test('a seat in use is only taken over by the tab that owns it', () => {
   const { rooms, one, code } = pair();
   const { token } = one.last('welcome')!;
   const other = player(rooms);
-  other.say({ t: 'resume', code, token, takeover: false });
+  other.say({ t: 'resume', game: 'flashcards', code, token, takeover: false });
   expect(other.last('taken')).toBeDefined();
   const guess = player(rooms);
-  guess.say({ t: 'resume', code, token: 'f'.repeat(32), takeover: true });
+  guess.say({ t: 'resume', game: 'flashcards', code, token: 'f'.repeat(32), takeover: true });
   expect(guess.last('taken')).toBeDefined();
   const reload = player(rooms);
-  reload.say({ t: 'resume', code, token, takeover: true });
+  reload.say({ t: 'resume', game: 'flashcards', code, token, takeover: true });
   expect(reload.last('welcome')?.seat).toBe(0);
   expect(one.last('end')?.reason).toBe('moved');
   one.drop();
@@ -213,7 +218,7 @@ test('a second player clearing the deck cannot put off the end', () => {
 test('a malformed token is refused without an error', () => {
   const { rooms, code } = pair();
   const odd = player(rooms);
-  odd.say({ t: 'resume', code, token: 'é'.repeat(32), takeover: true });
+  odd.say({ t: 'resume', game: 'flashcards', code, token: 'é'.repeat(32), takeover: true });
   expect(odd.last('taken')).toBeDefined();
 });
 
@@ -236,7 +241,7 @@ test('quiet rooms close their sockets, so they stop using credits', () => {
   expect(rooms.size).toBe(0);
 
   const alone = player(rooms);
-  alone.say({ t: 'create', settings });
+  alone.say({ t: 'create', game: 'flashcards', settings });
   vi.advanceTimersByTime(IDLE_MS.lobby);
   expect(alone.state.closed).toBe(true);
   expect(vi.getTimerCount()).toBe(0);
@@ -256,12 +261,12 @@ test('bad input is refused quietly', () => {
   const one = player(rooms);
   for (const junk of [null, 1, 'x', {}, { t: 'nope' }, { t: 'answer' }, { t: 'ping', at: 'x' }]) one.say(junk as never);
   expect(one.inbox).toEqual([]);
-  one.say({ t: 'create', settings: { seconds: 1 } as never });
+  one.say({ t: 'create', game: 'flashcards', settings: { seconds: 1 } as never });
   expect(one.last('end')?.reason).toBe('invalid');
   const two = player(rooms);
-  two.say({ t: 'join', code: '../../etc' });
+  two.say({ t: 'join', game: 'flashcards', code: '../../etc' });
   expect(two.last('end')?.reason).toBe('gone');
-  const full = Array.from({ length: MAX_ROOMS + 1 }, () => { const p = player(rooms); p.say({ t: 'create', settings }); return p; });
+  const full = Array.from({ length: MAX_ROOMS + 1 }, () => { const p = player(rooms); p.say({ t: 'create', game: 'flashcards', settings }); return p; });
   expect(full.at(-1)!.last('end')?.reason).toBe('busy');
 });
 
@@ -280,14 +285,14 @@ test('an answer after the grace period never counts, even if the closing timer i
 test('a guest seat goes only to the token that asked for it', () => {
   const rooms = new Rooms();
   const [one, two, again, other] = [player(rooms), player(rooms), player(rooms), player(rooms)];
-  one.say({ t: 'create', settings });
+  one.say({ t: 'create', game: 'flashcards', settings });
   const { code } = one.room;
   const token = 'a'.repeat(32);
-  two.say({ t: 'join', code, token });
+  two.say({ t: 'join', game: 'flashcards', code, token });
   two.drop();
-  other.say({ t: 'join', code, token: 'b'.repeat(32) });
+  other.say({ t: 'join', game: 'flashcards', code, token: 'b'.repeat(32) });
   expect(other.last('end')?.reason).toBe('full');
-  again.say({ t: 'join', code, token });
+  again.say({ t: 'join', game: 'flashcards', code, token });
   expect(again.last('welcome')).toMatchObject({ seat: 1, token });
   expect(again.room.round).toBe(1);
 });
@@ -295,7 +300,55 @@ test('a guest seat goes only to the token that asked for it', () => {
 test('a made-up token that is not a real one is replaced', () => {
   const rooms = new Rooms();
   const [one, two] = [player(rooms), player(rooms)];
-  one.say({ t: 'create', settings });
-  two.say({ t: 'join', code: one.room.code, token: 'easy' });
+  one.say({ t: 'create', game: 'flashcards', settings });
+  two.say({ t: 'join', game: 'flashcards', code: one.room.code, token: 'easy' });
   expect(two.last('welcome')?.token).toMatch(/^[0-9a-f]{32}$/);
+});
+
+test('a room only opens for its own game', () => {
+  const rooms = new Rooms();
+  const host = player(rooms);
+  host.say({ t: 'create', game: 'flashcards', settings });
+  const { code } = host.room;
+  expect(host.room.game).toBe('flashcards');
+  const { token } = host.last('welcome')!;
+  for (const game of ['words', 'constructor', undefined, 7] as unknown as 'flashcards'[]) {
+    const lost = player(rooms);
+    lost.say({ t: 'join', game, code });
+    expect(lost.last('end')?.reason).toBe('gone');
+    const back = player(rooms);
+    back.say({ t: 'resume', game, code, token, takeover: true });
+    expect(back.last('end')?.reason).toBe('gone');
+    const maker = player(rooms);
+    maker.say({ t: 'create', game: (String(game) === 'words' ? 'nope' : game) as 'flashcards', settings });
+    expect(maker.last('end')?.reason).toBe('invalid');
+  }
+  expect(rooms.size).toBe(1);
+  expect(host.room.seats[1]).toBeNull();
+});
+
+const draw = (card: string) => encode([...card].flatMap((char, i) => strokesOf(char)!.map((stroke) => stroke.map(([x, y]) => [x + i, y] as const))));
+test.each([
+  { game: 'brush', settings: { ...brush.defaults, hiragana: { on: true, count: 6, basic: false }, kanji: { on: true, count: 4, level: 1 } }, solve: draw, wrong: draw('の') },
+  { game: 'words', settings: wordRules.defaults, solve: (card: string) => readCard(card)!.word.english[0]!, wrong: 'zzz' },
+] as { game: GameId; settings: Settings; solve: (card: string) => string; wrong: string }[])('a race of $game: the server judges every answer', ({ game, settings: chosen, solve, wrong }) => {
+  const rooms = new Rooms();
+  const [one, two] = [player(rooms), player(rooms)];
+  one.say({ t: 'create', game, settings: chosen });
+  two.say({ t: 'join', game, code: one.room.code });
+  expect(two.room.deck).toEqual(one.room.deck);
+  vi.advanceTimersByTime(COUNTDOWN_MS);
+  const { deck, round } = one.room;
+  const say = (who: typeof one, index: number, text: string) => who.say({ t: 'answer', round, index, text });
+  say(one, 0, wrong === solve(deck[0]!) ? 'x' : wrong);
+  say(one, 0, 'A'.repeat(5000));
+  expect(one.last('progress')).toBeUndefined();
+  two.say({ t: 'help', round, index: 0 });
+  say(two, 0, solve(deck[0]!));
+  deck.forEach((card, i) => say(one, i, solve(card)));
+  vi.advanceTimersByTime(GRACE_MS);
+  expect(one.room.phase).toBe('results');
+  expect(one.room.seats.map((seat) => seat!.progress.score)).toEqual([deck.length, 0]);
+  // What a player wrote never reaches the other one.
+  expect(JSON.stringify(two.inbox.filter((m) => m.t === 'progress'))).not.toContain(solve(deck[1]!));
 });

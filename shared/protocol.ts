@@ -1,27 +1,28 @@
-import type { Settings } from './deck.ts';
+import type { BaseSettings, GameId } from './games/types.ts';
 import type { Progress } from './round.ts';
 
 /** Seat 0 is player 1, the host. */
 export type SeatNumber = 0 | 1;
 
 export type ClientMessage =
-  | { t: 'create'; settings: Settings }
+  | { t: 'create'; game: GameId; settings: BaseSettings }
   /** The player picks their own seat token, so joining again after a dropped connection finds the same seat. */
-  | { t: 'join'; code: string; token?: string }
+  | { t: 'join'; game: GameId; code: string; token?: string }
   /** Take a seat back. Without `takeover`, only if nobody is using it. */
-  | { t: 'resume'; code: string; token: string; takeover: boolean }
+  | { t: 'resume'; game: GameId; code: string; token: string; takeover: boolean }
   | { t: 'answer'; round: number; index: number; text: string }
   | { t: 'help'; round: number; index: number }
-  | { t: 'restart'; settings: Settings }
+  | { t: 'restart'; settings: BaseSettings }
   | { t: 'leave' }
   | { t: 'ping'; at: number };
 
 export type RoomState = {
   code: string;
+  game: GameId;
   round: number;
   /** A round's countdown is part of playing: it's the time before `startAt`. */
   phase: 'lobby' | 'playing' | 'results';
-  settings: Settings;
+  settings: BaseSettings;
   deck: string[];
   /** Server time, in ms. */
   startAt: number;
@@ -33,7 +34,7 @@ export type RoomState = {
 export type Seat = { here: boolean; progress: Progress };
 
 export type EndReason =
-  /** No such room: it expired, or the server restarted. */
+  /** No such room for this game: it expired, or the server restarted. */
   | 'gone'
   | 'full'
   | 'busy'

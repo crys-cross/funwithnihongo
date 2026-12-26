@@ -15,14 +15,21 @@ function awayFromMusic(stall: number) {
   return distances.reduce((best, away) => (Math.abs(away) < Math.abs(best) ? away : best), distances[0] ?? 0);
 }
 
+/** A join link names its game. -1 if it doesn't, or names one that isn't open. */
+function gameFromLink() {
+  const id = new URLSearchParams(location.search).get('game');
+  return games.findIndex((game) => game.open && game.id === id);
+}
+const brokenLink = new URLSearchParams(location.search).has('join') && gameFromLink() === -1;
+
 function takeJoinCode() {
   const code = new URLSearchParams(location.search).get('join');
-  return code && /^[A-Z0-9]{8}$/i.test(code) ? code.toUpperCase() : null;
+  return code && /^[A-Z0-9]{8}$/i.test(code) && gameFromLink() !== -1 ? code.toUpperCase() : null;
 }
 
 export function App() {
   const [entered, setEntered] = useState(false);
-  const [stall, setStall] = useState(0);
+  const [stall, setStall] = useState(() => Math.max(0, gameFromLink()));
   const [playing, setPlaying] = useState(false);
   const [credits, setCredits] = useState(false);
   const [joinCode, setJoinCode] = useState(takeJoinCode);
@@ -88,7 +95,7 @@ export function App() {
       <dialog ref={entry} className="entry" aria-labelledby="site-title" onClose={enter}>
         <div className="title">
           <h1 id="site-title"><span>Fun with</span> <span>Nihongo</span></h1>
-          <p>{joinCode ? 'A friend is waiting to race you.' : 'A night market of small Japanese games.'}</p>
+          <p>{joinCode ? 'A friend is waiting to race you.' : brokenLink ? 'That invite link isn’t complete. Ask your friend to send it again.' : 'A night market of small Japanese games.'}</p>
         </div>
         <div className="actions">
           {fullscreen.supported && (
@@ -120,7 +127,7 @@ export function App() {
             <div className="stall-action">
               {game.open
                 ? <button className="lantern-button" onClick={open}>Play {game.name.toLowerCase()}</button>
-                : <button className="plain-button" onClick={() => { setStall(0); play('step'); }}>Back to the open stall</button>}
+                : <button className="plain-button" onClick={() => { setStall(stall - awayFromMusic(stall)); play('step'); }}>Back to the open stalls</button>}
               <div className="small-print">
                 <button className="text-button" onClick={() => setCredits(true)}>Credits</button>
                 <Comforts />

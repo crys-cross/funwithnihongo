@@ -1,6 +1,7 @@
 import { useFrame } from '@react-three/fiber';
 import { useMemo, useRef } from 'react';
 import { BufferGeometry, type Color, DoubleSide, Float32BufferAttribute, type Mesh, type Points, ShaderMaterial } from 'three';
+import { draw, pulls } from '../games/words/crayon.ts';
 import type { Game, OpenGame, Tease } from '../games/registry.ts';
 import { play } from '../sound.ts';
 import { Noren } from './Noren.tsx';
@@ -101,6 +102,7 @@ function CounterCloth({ lit = true }: { lit?: boolean }) {
 
 const CARD = { width: 128, height: 176 };
 
+/** One thing for sale: a character on a card, or a drawing. */
 function Card({ char, position, tilt, street }: { char: string; position: [number, number, number]; tilt: number; street: number }) {
   const card = useRef<Mesh>(null);
   useFrame(({ clock }) => {
@@ -111,6 +113,17 @@ function Card({ char, position, tilt, street }: { char: string; position: [numbe
   const texture = useCanvasTexture({ ...CARD, font: '600 104px "Klee One"', text: char }, (ctx) => {
     ctx.fillStyle = css.paper;
     ctx.fillRect(0, 0, CARD.width, CARD.height);
+    if (char.length > 1) {
+      ctx.translate(4, (CARD.height - CARD.width) / 2 + 4);
+      draw(ctx, pulls(char), CARD.width - 8);
+      // Coloring in wipes what's under each shape, so the paper goes back in behind.
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalCompositeOperation = 'destination-over';
+      ctx.fillStyle = css.paper;
+      ctx.fillRect(0, 0, CARD.width, CARD.height);
+      ctx.globalCompositeOperation = 'source-over';
+      return;
+    }
     ctx.fillStyle = css.nightDeep;
     ctx.font = '600 104px "Klee One"';
     ctx.textAlign = 'center';
@@ -125,12 +138,15 @@ function Card({ char, position, tilt, street }: { char: string; position: [numbe
   );
 }
 
-const wares = ['か', 'ネ', '山', 'め', 'ト', '火', 'ゆ'];
-
-const openRoof = awning(color.paper, color.persimmon);
+const openRoofs = {
+  persimmon: awning(color.paper, color.persimmon),
+  dusk: awning(color.paper, mix(color.dusk, color.nightDeep, 0.25)),
+  lamp: awning(color.paper, color.lamp),
+};
 const closedRoof = awning(mix(color.night, color.dusk, 0.9), mix(color.nightDeep, color.dusk, 0.35));
 
-function Frame({ lit }: { lit: boolean }) {
+function Frame({ roof }: { roof?: OpenGame['roof'] }) {
+  const lit = roof !== undefined;
   const front = lit ? woodLit : mix(color.nightDeep, color.dusk, 0.8);
   const side = lit ? wood : mix(color.nightDeep, color.dusk, 0.4);
   return (
@@ -156,7 +172,7 @@ function Frame({ lit }: { lit: boolean }) {
         <meshBasicMaterial color={front} />
       </mesh>
       <CounterCloth lit={lit} />
-      <mesh geometry={lit ? openRoof : closedRoof}><meshBasicMaterial vertexColors side={DoubleSide} /></mesh>
+      <mesh geometry={roof ? openRoofs[roof] : closedRoof}><meshBasicMaterial vertexColors side={DoubleSide} /></mesh>
     </>
   );
 }
@@ -164,13 +180,13 @@ function Frame({ lit }: { lit: boolean }) {
 function OpenStall({ game, x: street }: { game: OpenGame; x: number }) {
   return (
     <>
-      <Frame lit />
+      <Frame roof={game.roof} />
       <mesh position={[0, 1.55, -0.62]}>
         <planeGeometry args={[3.5, 2.4]} />
         <meshBasicMaterial color={mix(color.lamp, color.persimmon, 0.35)} />
       </mesh>
-      {wares.map((char, i) => {
-        const x = (i - (wares.length - 1) / 2) * 0.44;
+      {game.wares.map((char, i) => {
+        const x = (i - (game.wares.length - 1) / 2) * 0.44;
         return <Card key={char} char={char} position={[x, 1.19, 0.5 - Math.abs(x) * 0.08]} tilt={-x * 0.07} street={street} />;
       })}
       <Sign text={game.sign} reading={game.reading} />
@@ -289,7 +305,7 @@ function ClosedStall({ tease, here }: { tease: Tease; here: boolean }) {
   });
   return (
     <>
-      <Frame lit={false} />
+      <Frame />
       {tease !== 'hammer' && <mesh position={[0, 1.17, 0.69]} material={gap}><planeGeometry args={[3.46, 0.34]} /></mesh>}
       <mesh ref={door} position={[0, 1.6, 0.72]}>
         <planeGeometry args={[3.46, 1.2]} />

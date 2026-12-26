@@ -8,6 +8,22 @@
   --persimmon: #ff7247;
   --current: #5fe0e6;
 
+  /* Crayons, for the drawings in Crayon Words and nothing else. */
+  --crayon-red: #e0402f;
+  --crayon-org: #f58a2c;
+  --crayon-yel: #f7c52f;
+  --crayon-grn: #3f9a4a;
+  --crayon-lim: #93c34a;
+  --crayon-blu: #2f62c4;
+  --crayon-sky: #63b8e6;
+  --crayon-pur: #7c4bb0;
+  --crayon-pnk: #f08cab;
+  --crayon-brn: #8a5230;
+  --crayon-tan: #eebb8c;
+  --crayon-gry: #8b8791;
+  --crayon-blk: #2b2838;
+  --crayon-wht: #fffdf8;
+
   --font-sign: 'Dela Gothic One', sans-serif;
   --font-led: 'DotGothic16', monospace;
   --font-text: 'Zen Kaku Gothic New', sans-serif;

@@ -1,7 +1,8 @@
 import { randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
-import { buildDeck, readSettings, type Settings } from '../../shared/deck.ts';
+import type { BaseSettings, GameId, Rules } from '../../shared/games/types.ts';
 import { type ClientMessage, CODE_PATTERN, type EndReason, GRACE_MS, type RoomState, type SeatNumber, type ServerMessage } from '../../shared/protocol.ts';
 import { type Action, advance, COUNTDOWN_MS, type Progress, start } from '../../shared/round.ts';
+import { rulesOf } from './games.ts';
 
 /** One player's connection. The room decides when it closes. */
 export type Connection = { send: (message: ServerMessage) => void; close: () => void };
@@ -9,7 +10,9 @@ export type Connection = { send: (message: ServerMessage) => void; close: () => 
 type Seat = { token: string; connection: Connection | null; progress: Progress; awayTimer?: NodeJS.Timeout };
 type Room = {
   code: string;
-  settings: Settings;
+  game: GameId;
+  rules: Rules;
+  settings: BaseSettings;
   round: number;
   phase: RoomState['phase'];
   deck: string[];
@@ -62,7 +65,7 @@ export class Rooms {
       return;
     }
     if (!place) {
-      if (message.t === 'create') this.create(connection, message.settings);
+      if (message.t === 'create') this.create(connection, message);
       else if (message.t === 'join') this.join(connection, message);
       else if (message.t === 'resume') this.resume(connection, message);
       return;
@@ -91,33 +94,34 @@ export class Rooms {
     this.share(place.room);
   }
 
-  private create(connection: Connection, input: unknown) {
-    const settings = readSettings(input);
-    if (!settings) return this.refuse(connection, 'invalid');
+  private create(connection: Connection, { game, settings: input }: { game: GameId; settings: unknown }) {
+    const rules = rulesOf(game);
+    const settings = rules?.readSettings(input);
+    if (!rules || !settings) return this.refuse(connection, 'invalid');
     if (this.rooms.size >= MAX_ROOMS) return this.refuse(connection, 'busy');
     let code = newCode();
     while (this.rooms.has(code)) code = newCode();
     const seat = newSeat(connection);
-    const room: Room = { code, settings, round: 0, phase: 'lobby', deck: [], startAt: 0, endAt: null, finishedAt: null, seats: [seat, null], closesAt: Infinity };
+    const room: Room = { code, game, rules, settings, round: 0, phase: 'lobby', deck: [], startAt: 0, endAt: null, finishedAt: null, seats: [seat, null], closesAt: Infinity };
     this.rooms.set(code, room);
     this.sit(connection, room, 0);
     this.stayOpen(room);
     this.share(room);
   }
 
-  private join(connection: Connection, { code, token }: { code: unknown; token?: unknown }) {
-    const room = this.find(code);
+  private join(connection: Connection, { game, code, token }: { game: unknown; code: unknown; token?: unknown }) {
+    const room = this.find(game, code);
     if (!room) return this.refuse(connection, 'gone');
     // The same player again: their connection dropped before they heard they had the seat.
-    if (room.seats[1] && isText(token, 64) && sameToken(room.seats[1].token, token)) return this.resume(connection, { code, token, takeover: true });
+    if (room.seats[1] && isText(token, 64) && sameToken(room.seats[1].token, token)) return this.resume(connection, { game, code, token, takeover: true });
     if (room.seats[1]) return this.refuse(connection, 'full');
     room.seats[1] = newSeat(connection, token);
     this.sit(connection, room, 1);
     this.startIfReady(room);
   }
 
-  private resume(connection: Connection, { code, token, takeover }: { code: unknown; token: unknown; takeover: unknown }) {
-    const room = this.find(code);
+  private resume(connection: Connection, { game, code, token, takeover }: { game: unknown; code: unknown; token: unknown; takeover: unknown }) {
+    const room = this.find(game, code);
     if (!room) return this.refuse(connection, 'gone');
     const number = isText(token, 64) ? room.seats.findIndex((s) => s && sameToken(s.token, token)) : -1;
     if (number === -1) return connection.send({ t: 'taken' });
@@ -142,11 +146,11 @@ export class Rooms {
     const seat = room.seats[number]!;
     const early = Date.now() < room.startAt - EARLY_MS;
     if (!Number.isInteger(message.index) || message.index < seat.progress.index) return;
-    if (message.t === 'answer' && !isText(message.text, 64)) return;
+    if (message.t === 'answer' && !isText(message.text, room.rules.longest)) return;
     const action: Action = message.t === 'answer'
       ? { kind: 'answer', index: message.index, text: message.text }
       : { kind: 'help', index: message.index };
-    const next = early ? seat.progress : advance(seat.progress, room.deck, action);
+    const next = early ? seat.progress : advance(seat.progress, room.deck, action, room.rules);
     if (next === seat.progress) {
       // A repeated "help" is harmless. Anything else means the client has lost its place.
       if (message.t === 'answer' || message.index !== next.index) seat.connection?.send({ t: 'room', room: this.view(room) });
@@ -159,7 +163,7 @@ export class Rooms {
   }
 
   private restart(room: Room, input: unknown) {
-    const settings = readSettings(input);
+    const settings = room.rules.readSettings(input);
     if (!settings) return;
     room.settings = settings;
     clearTimeout(room.roundTimer);
@@ -173,7 +177,7 @@ export class Rooms {
     if (room.phase === 'lobby' && room.seats.every((seat) => seat?.connection)) {
       room.round += 1;
       room.phase = 'playing';
-      room.deck = buildDeck(room.settings);
+      room.deck = room.rules.buildDeck(room.settings);
       room.startAt = Date.now() + COUNTDOWN_MS;
       room.endAt = room.settings.seconds === null ? null : room.startAt + room.settings.seconds * 1000;
       room.finishedAt = null;
@@ -224,8 +228,10 @@ export class Rooms {
     }
   }
 
-  private find(code: unknown) {
-    return isText(code, 8) && CODE_PATTERN.test(code) ? this.rooms.get(code) : undefined;
+  /** A room of this game. A link that names another game doesn't open it. */
+  private find(game: unknown, code: unknown) {
+    const room = isText(code, 8) && CODE_PATTERN.test(code) ? this.rooms.get(code) : undefined;
+    return room?.game === game ? room : undefined;
   }
 
   private sit(connection: Connection, room: Room, seat: SeatNumber) {
@@ -239,9 +245,9 @@ export class Rooms {
   }
 
   private view(room: Room): RoomState {
-    const { code, round, phase, settings, deck, startAt, endAt, finishedAt } = room;
+    const { code, game, round, phase, settings, deck, startAt, endAt, finishedAt } = room;
     const seat = (s: Seat) => ({ here: s.connection !== null, progress: s.progress });
-    return { code, round, phase, settings, deck, startAt, endAt, finishedAt, seats: [seat(room.seats[0]), room.seats[1] && seat(room.seats[1])] };
+    return { code, game, round, phase, settings, deck, startAt, endAt, finishedAt, seats: [seat(room.seats[0]), room.seats[1] && seat(room.seats[1])] };
   }
 
   private share(room: Room) { this.tell(room, { t: 'room', room: this.view(room) }); }

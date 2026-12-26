@@ -1,0 +1,51 @@
+/* The prompt is a short slip, and the sheet below it gets the room. */
+[data-game='brush'] .boards { flex: 0 1 auto; height: clamp(11.5rem, 32cqh, 17rem); }
+[data-game='brush'] .card { --h: min(100cqh, 8.5rem); width: min(100%, 23rem); aspect-ratio: auto; padding: 0 1rem 1.25rem; }
+[data-game='brush'] .prompt { display: grid; justify-items: center; gap: 0.25rem; text-align: center; min-width: 0; }
+[data-game='brush'] .prompt strong { font: 900 calc(var(--h) * 0.42) / 1 var(--font-text); }
+[data-game='brush'] .prompt.is-wordy strong { font-size: calc(var(--h) * 0.19); line-height: 1.15; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+[data-game='brush'] .prompt span { font: 600 calc(var(--h) * 0.15) / 1.2 var(--font-card); }
+[data-game='brush'] .card-answer { font-family: var(--font-card); }
+
+.answer.writing { flex: 1 1 0; min-height: 0; flex-direction: column; align-items: center; max-width: 34rem; position: relative; }
+.writing canvas:first-child {
+  flex: 1 1 0;
+  min-height: 0;
+  width: 100%;
+  /* Drawing must never scroll the page or select anything. */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  cursor: crosshair;
+  background: linear-gradient(160deg, var(--paper) 60%, color-mix(in srgb, var(--lamp) 18%, var(--paper)));
+  box-shadow: 0 1rem 3rem color-mix(in srgb, var(--night-deep) 70%, transparent);
+}
+/* Drawn over the sheet, and only seen while it flies off. */
+.writing-glow { position: absolute; inset: 0 0 auto; opacity: 0; pointer-events: none; }
+.writing-hint { position: absolute; inset: auto 0 4.25rem; padding: 0 0.75rem; text-align: center; font-weight: 700; font-size: var(--text-s); color: var(--night-deep); pointer-events: none; }
+.writing-tools { display: flex; gap: 0.5rem; width: 100%; flex: none; }
+.answer .writing-tools .plain-button { flex: 1; padding-inline: 0.5rem; }
+@media (max-width: 359px) { .answer .writing-tools .plain-button { padding-inline: 0.25rem; font-size: var(--text-s); } }
+.answer .writing-tools .plain-button:last-child { flex: 1.7; }
+
+.reviewed { display: flex; align-items: center; gap: 0.625rem; width: 100%; min-height: 3.25rem; padding: 0.25rem 0.5rem; border: 2px solid var(--dusk); background: none; color: inherit; text-align: left; line-height: 1.25; cursor: pointer; transition: transform var(--quick), opacity var(--quick); }
+.reviewed:hover { opacity: 0.8; }
+.reviewed:active { transform: scale(0.97); }
+
+.stroke-order canvas { display: block; width: 100%; height: min(20rem, 50dvh); margin-top: 0.5rem; }
+.slip.stroke-order h2 { font: 600 2.75rem / 1.1 var(--font-card); }
+
+/* A phone on its side: the sheet goes beside the cards, as tall as the screen allows. */
+@media (max-height: 30rem) and (min-aspect-ratio: 1) {
+  .round[data-game='brush'] { display: grid; grid-template: 'bar bar' auto 'boards last' auto 'boards sheet' minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1.25fr); gap: 0.25rem 1rem; justify-items: center; }
+  [data-game='brush'] .round-bar { grid-area: bar; }
+  [data-game='brush'] .boards { grid-area: boards; align-self: stretch; height: auto; width: 100%; }
+  /* Room for the score on the left. */
+  [data-game='brush'] .boards:not(.is-race) .card { width: calc(100cqw - 7rem); }
+  [data-game='brush'] .boards.is-race { flex-direction: column; }
+  .round[data-game='brush'] .boards ~ .last-card { grid-area: last; position: static; translate: none; width: 100%; min-height: 2rem; align-items: end; grid-template-columns: minmax(0, 1fr) 6rem; }
+  .round[data-game='brush'] .last-card p { grid-column: 1; display: block; white-space: nowrap; text-align: left; }
+  .round[data-game='brush'] .last-card .perch { grid-column: 2; }
+  [data-game='brush'] .answer.writing { grid-area: sheet; height: 100%; }
+}

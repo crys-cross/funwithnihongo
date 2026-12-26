@@ -4,5 +4,5 @@ dist/
 temporary screenshots/
 *.local
 .env*
-.claude/settings.local.json
+.claude/
 IMPROVEDESIGN.md

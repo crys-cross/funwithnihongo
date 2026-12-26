@@ -29,9 +29,6 @@ const strings: LanternString[] = [
   { from: [street.from - 18, 6.6, -8], to: [street.to + 18, 6.6, -8], sag: 0.6, count: 36, size: 0.55 },
 ];
 
-/** The stall cat lives on the first open stall. */
-const home = stallX(Math.max(0, games.findIndex((game) => game.open)));
-
 const STALL_FRONT = 0.9;
 /** Close enough on tall screens for the street's lanterns to show along the bottom of the sky. */
 const TALL_SKY = 8.4;
@@ -142,7 +139,7 @@ export function Market({ view, stall }: { view: View; stall: number }) {
           {games.map((game, i) => <Stall key={game.id} game={game} x={stallX(i)} here={view === 'street' && stall === i} />)}
           {!still && <Embers from={street.from - 7} to={street.to + 7} />}
           <SkyLanterns still={still} />
-          <Keeper sky={view === 'sky'} home={home} still={still} />
+          {games.map((game, i) => game.open && <Keeper key={game.id} id={game.id} sky={view === 'sky'} playing={stall === i} home={stallX(i)} still={still} />)}
           {!still && <Fireworks />}
           {game?.open && !still && <Curtain row={game.cloth[0]!} />}
         </Canvas>

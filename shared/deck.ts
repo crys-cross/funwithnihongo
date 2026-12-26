@@ -42,7 +42,7 @@ export function deckSize(settings: Settings): number {
   return scripts.reduce((sum, s) => sum + (settings[s].on ? Math.min(settings[s].count ?? Infinity, pool(settings, s).length) : 0), 0);
 }
 
-const whole = (value: unknown, min: number, max: number): value is number =>
+export const whole = (value: unknown, min: number, max: number): value is number =>
   typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max;
 
 /** Rebuilds settings from untrusted input, or returns null if they can't start a round. */
@@ -72,7 +72,7 @@ export function readSettings(input: unknown): Settings | null {
   return deckSize(settings) > 0 ? settings : null;
 }
 
-function shuffle<T>(items: T[], random: () => number): T[] {
+export function shuffle<T>(items: T[], random: () => number): T[] {
   const result = [...items];
   for (let i = result.length - 1; i > 0; i--) {
     const j = Math.floor(random() * (i + 1));

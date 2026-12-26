@@ -1,0 +1,28 @@
+/* A page from a drawing pad: the picture first, the word under it. */
+[data-game='words'] .card { grid-template-rows: minmax(0, 1fr) auto; padding: 4% 5% 3%; }
+[data-game='words'] .word { display: grid; grid-template-rows: auto auto; justify-items: center; align-content: center; gap: calc(var(--h) * 0.02); min-width: 0; width: 100%; }
+.drawing { display: block; width: calc(var(--h) * 0.6); aspect-ratio: 1; }
+[data-game='words'] .card b { font-size: min(calc(var(--h) * 0.15), calc(var(--h) * 0.72 / var(--letters))); line-height: 1.2; translate: 0; white-space: nowrap; }
+[data-game='words'] :is(.card-script, .card-answer) { position: static; }
+[data-game='words'] .card-answer { font-size: max(0.9375rem, calc(var(--h) * 0.075)); }
+
+/* Wide and short, as in a race on a phone: the word goes beside the picture. */
+@container (min-aspect-ratio: 3 / 2) and (max-height: 14rem) {
+  [data-game='words'] .card { --h: min(100cqh, 13rem); width: min(100cqw, calc(var(--h) * 2.6)); aspect-ratio: auto; grid-template: minmax(0, 1fr) auto / auto minmax(0, 1fr); column-gap: 0.5rem; padding: 0.25rem 0.75rem; }
+  [data-game='words'] .word { grid-column: 1 / -1; grid-row: 1 / -1; grid-template: minmax(0, 1fr) / auto minmax(0, 1fr); align-items: center; gap: 0.75rem; }
+  [data-game='words'] .drawing { width: calc(var(--h) * 0.88); }
+  [data-game='words'] .card b { font-size: min(calc(var(--h) * 0.36), calc((min(100cqw, var(--h) * 2.6) - var(--h) * 0.88 - 3rem) / var(--letters))); }
+  [data-game='words'] :is(.card-script, .card-answer) { grid-column: 2; grid-row: 2; padding-left: calc(var(--h) * 0.88 + 0.25rem); }
+}
+[data-game='words'] .is-rival .card-script { display: none; }
+
+.review .drawing { flex: none; width: 3rem; }
+.review li > span > span { font-family: var(--font-card); font-weight: 600; font-size: 1.125rem; }
+
+.writings { display: flex; flex-wrap: wrap; gap: 0 1.5rem; }
+.writings .sample { font: 600 1.125rem / 1 var(--font-card); margin-left: 0.25rem; }
+/* Beside the heading. */
+.categories > .ink-button { display: block; min-height: 2.75rem; margin: -1.75rem 0 0 auto; padding: 0.25rem 0.875rem; }
+.category { padding: 0.25rem 0; }
+.category > :is(.chips, p) { padding-left: 2.125rem; }
+.category > .chips { padding-bottom: 0.5rem; }

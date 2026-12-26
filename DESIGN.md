@@ -30,6 +30,8 @@ Tokens live in: `src/tokens.css`. The 3D scene reads the same tokens.
 | `--persimmon` | `#ff7247` | Player 1, stall roofs, the bar on top of slips |
 | `--current` | `#5fe0e6` | LED cloth, focus rings, player 2. The only cold color. |
 
+The `--crayon-*` tokens are for the drawings in Crayon Words, and the fireworks they turn into. Never use them for the interface. Add a color there if a drawing needs it.
+
 ## Type
 All self-hosted.
 
@@ -49,12 +51,15 @@ When a phone keyboard leaves little room, the card gets the height and everythin
 | Element | Rule for using it |
 |---|---|
 | Lantern string | One lantern per correct answer: the card becomes a spark that flies up and lights it. A full string flares, lets go and floats into the sky, and those lanterns stay through the results. |
+| Roof and goods | Each open stall has its own stripe color and its own things on the counter: cards, brush characters or drawings. |
 | LED noren | One per open stall, showing that game's characters. Never used as a texture elsewhere. |
 | Lantern button | The one main action on a screen. Everything else is a plain outlined button. |
 | Paper slip | Settings, invites and credits: ink on paper, like a stall's order slip |
 | Fireworks | Every right answer earns a burst that's easy to see, never hidden by the card or keyboard. A volley at the finish. The shapes take turns: chrysanthemum, ring and willow, and 完 at the finish. Sparks cover what's behind them, because light added to indigo turns orange pink. In coop, on that player's side in their color. |
 | Mist bands and dotted moon | The sky behind a game. Painted-scroll mist, and a moon made of small lights. Phones get the full view too. |
-| Stall cat | The keeper: a small calico with a festival fox mask (狐面) worn on the side of its head, one ear through a hole in the mask. The mask shows more or less as the head turns. It belongs to every game, never covers the card or text, and peeks over the answer box when a phone keyboard takes its room. |
+| Stall cats | One keeper per open stall, each a different cat: build, coat, ears, festival mask and what it holds. The mask is worn on the side of the head and shows more or less as the head turns. A cat belongs to its own game, never covers the card or text, and peeks over an edge when there's little room. |
+| Writing paper | Brushwork's sheet: the biggest thing on the screen, with a faint practice cross. Ink is thick where the brush is slow and tapers as it lifts. A right answer glows, lifts off the paper and opens as a firework in the player's own handwriting. Tracing guides are faint, with numbered strokes. |
+| Crayon pictures | Drawn while you watch, in under a second. Waxy, a little shaky, colored in on a slant. One clear idea each, readable at 3rem. Contrasts, like big and small, use a red arrow to show which is meant. |
 | Fortune slip (おみくじ) | The end of a round. 大吉, 吉 or 末吉, never a bad one. |
 | 準備中 shutter | A game that isn't built yet. Always readable as "not open", with one hint that something is going on: a light and passing feet, hammering, or eyes peeking out. Each closed stall gets its own. |
 | Passers-by | Dark figures in festival clothes, edged in lantern light. They stay behind the stalls, except one at a time on phones. |
@@ -94,5 +99,13 @@ Plain and friendly, like a stall keeper. "Pick a stall", not "Select a module".
 | Living lantern | A paper lantern with a face and a paper tongue | Lost: fits the lantern theme, but less cute, and has no paws or ears to show feeling |
 | Fox-mask keeper | A person in a festival coat and mask | Lost: too big for rounds on a phone, and the hardest to animate. Its mask lives on with the cat. |
 
+### Stall cats (0.4.0)
+| Stall | Cat | Mask | Holds |
+|---|---|---|---|
+| Flashcards | Small calico | Fox (狐) | Nothing: it beckons |
+| Brushwork | Tall, slim and smoke-grey, with ears, paws and tail dipped in ink | Tengu (天狗), red with a long nose | A big brush |
+| Crayon Words | Round golden tabby with folded ears and scribbles on its belly | Hyottoko (ひょっとこ), lips puckered to one side | A fat crayon |
+
 ## Known issues
+- With a phone on its side, Brushwork's cat can touch the edge of the fullscreen button.
 - On the smallest phones (320px wide), race cards are small (58px tall) with the keyboard open.

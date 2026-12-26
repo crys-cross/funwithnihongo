@@ -2,6 +2,18 @@
 
 Newest first. Each entry is headed `## X.Y.Z (YYYY-MM-DD): Title`
 
+## 0.4.0 (2026-12-26): Two new stalls
+
+- **Brushwork** (筆屋): see how a character sounds or what it means, and write it in ink. It has the same settings as the flashcards, solo or as a race.
+- Any stroke order counts. Characters written in a different order are listed at the end, and pressing one plays the usual order.
+- "Show answer" writes the character stroke by stroke, then leaves it to trace. Your own handwriting becomes the firework.
+- **Crayon Words** (言葉屋): 429 words in 8 categories, each with a crayon picture that draws itself. Type the English, solo or as a race.
+- Choose whether words appear in hiragana, katakana or kanji, and how many to draw from each category.
+- Two new stall cats: a slim grey one with a tengu mask and a brush, and a round golden tabby with a hyottoko mask and a crayon. Each open stall has its own roof color and goods.
+- Join links name their game, so player 2 opens the right stall. An incomplete link says so.
+- Fixed: with a phone on its side, a stall cat could sit behind the buttons in the corner.
+- Fixed: reloading after leaving a race that hadn't finished connecting could join it again.
+
 ## 0.3.1 (2026-12-25): Clock and hint on narrow phones
 
 - Fixed: on narrow phones, the clock overlapped the buttons beside it. It now shrinks to fit, including times of ten minutes and more.

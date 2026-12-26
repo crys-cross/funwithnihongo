@@ -1,7 +1,8 @@
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import { MathUtils, Quaternion, Vector3 } from 'three';
-import { type Eyes, makeCat, type Pose, TALL } from './cat.ts';
+import { type Eyes, makeCat, type Pose } from './cat.ts';
+import type { GameId } from '../../shared/games/types.ts';
 import { type Luck, type Moment, onCue, type Seat, seating } from './cues.ts';
 import { REACH, toView } from './sky.ts';
 
@@ -32,10 +33,10 @@ const roofAt = (x: number) => new Vector3(x + 1.3, 3.47, -0.86);
 const DEPTH = 4;
 const FORWARD = new Vector3(0, 0, 1);
 
-/** The stall cat. On the street it has the roof. Behind a game, it goes where the game has made room. */
-export function Keeper({ sky, home, still }: { sky: boolean; home: number; still: boolean }) {
+/** One stall's cat. On the street it has its own roof. Behind its game, it goes where the game has made room. */
+export function Keeper({ id, sky, playing, home, still }: { id: GameId; sky: boolean; playing: boolean; home: number; still: boolean }) {
   const { gl, camera, invalidate } = useThree();
-  const cat = useMemo(makeCat, []);
+  const cat = useMemo(() => makeCat(id), [id]);
   const now = useRef({
     place: null as object | null, seat: null as Seat | null, away: 1,
     size: 0, rise: 0,
@@ -68,7 +69,7 @@ export function Keeper({ sky, home, still }: { sky: boolean; home: number; still
     const { current: s } = now;
     const t = clock.elapsedTime;
     const step = Math.min(delta, 0.05);
-    const want = !sky ? ROOF : seating.seat ? seating.by : null;
+    const want = !sky ? ROOF : playing && seating.seat ? seating.by : null;
 
     // It ducks out of sight, then comes up in the next place.
     if (s.place !== want) {
@@ -110,7 +111,7 @@ export function Keeper({ sky, home, still }: { sky: boolean; home: number; still
     const duck = s.away === 0 ? 0 : s.away - Math.sin(s.away * Math.PI) * 0.16;
 
     if (s.place === ROOF) {
-      const scale = ROOF_SIZE / TALL;
+      const scale = ROOF_SIZE / cat.tall;
       cat.group.position.copy(roofAt(home));
       cat.group.position.y += hop * scale - duck * ROOF_SIZE * 1.3;
       cat.group.quaternion.identity();
@@ -126,7 +127,7 @@ export function Keeper({ sky, home, still }: { sky: boolean; home: number; still
     s.size = MathUtils.damp(s.size, seat.size, 12, step);
     s.rise = MathUtils.damp(s.rise, seat.rise, 12, step);
     const perPixel = (2 * REACH * DEPTH) / canvas.height;
-    const scale = (s.size * perPixel) / TALL;
+    const scale = (s.size * perPixel) / cat.tall;
     const hidden = s.size - s.rise;
     const spot = toView({ x: seat.x, y: seat.edge + hidden + duck * s.rise * 1.1 }, canvas);
     const at = new Vector3(spot.x * REACH * (canvas.width / canvas.height) * DEPTH, spot.y * REACH * DEPTH + hop * scale, -DEPTH);
@@ -135,7 +136,7 @@ export function Keeper({ sky, home, still }: { sky: boolean; home: number; still
     cat.group.quaternion.copy(camera.quaternion).multiply(facing);
     cat.group.position.copy(at.applyQuaternion(camera.quaternion)).add(camera.position);
     cat.group.scale.setScalar(scale);
-    cat.holdAt(hidden > 4 ? hidden / (s.size / TALL) : null);
+    cat.holdAt(hidden > 4 ? hidden / (s.size / cat.tall) : null);
     cat.cutBelow(((canvas.bottom - seat.edge) / canvas.height) * gl.domElement.height);
   });
 

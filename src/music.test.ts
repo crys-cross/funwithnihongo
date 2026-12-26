@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { moodFor } from './games/flashcards/roundMusic.ts';
+import { moodFor } from './round/roundMusic.ts';
 import { layersAt, tempo } from './music.ts';
 
 it('adds a player at streaks of 3, 6 and 10', () => {

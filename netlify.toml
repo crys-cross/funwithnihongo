@@ -5,7 +5,7 @@
 [build.environment]
   NODE_VERSION = "24"
 
-# No catch-all rewrite: it would swallow /api. Join links are /?join=CODE, so none is needed.
+# No catch-all rewrite: it would swallow /api. Join links are /?join=CODE&game=ID, so none is needed.
 
 [[headers]]
   for = "/assets/*"

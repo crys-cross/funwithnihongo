@@ -1,14 +1,12 @@
 import {
-  BoxGeometry, type BufferGeometry, CanvasTexture, CatmullRomCurve3, type Color, DoubleSide, Euler, Float32BufferAttribute, Group,
+  BoxGeometry, type BufferGeometry, CanvasTexture, CatmullRomCurve3, type Color, CylinderGeometry, DoubleSide, Euler, Float32BufferAttribute, Group,
   LatheGeometry, MathUtils, Mesh, Path, ShaderMaterial, Shape, ShapeGeometry, SphereGeometry, SplineCurve, SRGBColorSpace, TubeGeometry, Vector2, Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { color, css } from './theme.ts';
+import type { GameId } from '../../shared/games/types.ts';
+import { color, css, mix } from './theme.ts';
 
-/** From the paws to the tips of the ears, in the cat's own units. */
-export const TALL = 1.7;
-
-// Lit in flat bands, warm from above like the lanterns, with dusk in the shade. Calico patches are
+// Lit in flat bands, warm from above like the lanterns, with dusk in the shade. Coats are
 // drawn per pixel, so their edges stay smooth at any size. `cut` hides what's below a page edge.
 const common = /* glsl */ `
   uniform float cut; uniform vec3 shade, lamp;
@@ -18,12 +16,12 @@ const common = /* glsl */ `
     c = mix(mix(c, shade, 0.42), c, smoothstep(-0.12 - w, -0.12 + w, l));
     return mix(c, lamp, 0.24 * c.r * smoothstep(0.72 - w, 0.72 + w, l));
   }`;
-const cut = { value: -1 };
-const shared = { cut, shade: { value: color.dusk }, lamp: { value: color.lamp } };
+const shared = { shade: { value: color.dusk }, lamp: { value: color.lamp } };
 
-const fur = new ShaderMaterial({
+type Cut = { value: number };
+const makeFur = (cut: Cut) => new ShaderMaterial({
   side: DoubleSide,
-  uniforms: { ...shared, ginger: { value: color.persimmon }, ink: { value: color.nightDeep } },
+  uniforms: { ...shared, cut, ginger: { value: color.persimmon }, ink: { value: color.nightDeep } },
   vertexShader: /* glsl */ `
     attribute vec3 tint; attribute float coat; varying vec3 vAt, vNormal2, vTint; varying float vCoat;
     void main() {
@@ -38,10 +36,20 @@ const fur = new ShaderMaterial({
       float e = fwidth(d);
       return mix(c, tint, smoothstep(e, -e, d));
     }
+    vec3 band(vec3 c, float d, float where) {
+      float e = fwidth(d) + 0.02;
+      return mix(c, vCoat > 5.2 ? ginger : ink, smoothstep(-e, e, d) * where);
+    }
     void main() {
       if (gl_FragCoord.y < cut) discard;
       vec3 c = vTint;
-      if (vCoat > 2.5) c = patch_(c, vec4(0.6, 0.74, 0.2, 0.32), ink);
+      // Tabby stripes: across the head from above, and around the body and tail.
+      if (vCoat > 6.5) c = band(c, sin(vAt.y * 17.0 + abs(vAt.x) * 5.0) - 0.45, step(0.3, abs(vAt.x) + max(-vAt.z, 0.0)));
+      else if (vCoat > 5.5) c = band(c, abs(sin(vAt.x * 15.0)) * 1.4 - 0.75 - max(0.3 - vAt.y, 0.0) * 9.0, 1.0);
+      // Dipped in ink, with an uneven edge.
+      else if (vCoat > 4.5) c = band(c, (vAt.y - 0.62 + sin(vAt.x * 30.0) * 0.03) * 8.0, 1.0);
+      else if (vCoat > 3.5) c = band(c, (vAt.y - 0.46 + sin(vAt.x * 34.0) * 0.02) * 12.0, 1.0);
+      else if (vCoat > 2.5) c = patch_(c, vec4(0.6, 0.74, 0.2, 0.32), ink);
       else if (vCoat > 1.5) { c = patch_(c, vec4(0.34, 0.27, 0.1, 0.34), ginger); c = patch_(c, vec4(-0.32, 0.3, 0.12, 0.31), ink); }
       else if (vCoat > 0.5) { c = patch_(c, vec4(0.42, 0.42, 0.05, 0.36), ginger); c = patch_(c, vec4(-0.36, 0.22, -0.16, 0.3), ink); }
       gl_FragColor = vec4(lit(c, light(vNormal2)), 1.0);
@@ -50,8 +58,8 @@ const fur = new ShaderMaterial({
 });
 
 type Point = [x: number, y: number, z: number];
-/** Which calico patches to paint. */
-const Coat = { plain: 0, body: 1, head: 2, tail: 3 };
+/** What to paint over the plain color: calico patches, ink or tabby stripes. */
+const Coat = { plain: 0, body: 1, head: 2, tail: 3, inkEar: 4, inkTail: 5, tabbyHead: 6, tabbyBody: 7 };
 
 const ball = (x: number, y: number, z: number, at: Point = [0, 0, 0], detail = 16) => new SphereGeometry(1, detail * 2, detail).scale(x, y, z).translate(...at);
 const tube = (points: Point[], radius: number, steps = 28) => new TubeGeometry(new CatmullRomCurve3(points.map((p) => new Vector3(...p))), steps, radius, 10);
@@ -64,19 +72,26 @@ function dye(geometry: BufferGeometry, tint: Color, coat = Coat.plain) {
   geometry.setAttribute('coat', new Float32BufferAttribute(new Float32Array(count).fill(coat), 1));
   return geometry;
 }
-const piece = (...parts: BufferGeometry[]) => {
-  const mesh = new Mesh(mergeGeometries(parts), fur);
-  mesh.frustumCulled = false;
-  return mesh;
-};
+type Piece = (...parts: BufferGeometry[]) => Mesh;
 
-const HEAD = new Vector3(0.47, 0.385, 0.39);
+type Head = { x: number; y: number; z: number };
 const EAR = { x: 0.28, y: 0.25, z: 0.02, tilt: 0.34 };
 
-/** The mask's curve: a shallow shell with a snout. */
-const shell = (x: number, y: number) => 0.42 - 0.5 * x * x - 0.26 * (y - 0.1) ** 2 + 0.5 * Math.exp(-(x * x * 7 + (y + 0.55) ** 2 * 5));
+type Mask = {
+  outline: () => Shape;
+  /** Its curve: how far each point stands out. */
+  shell: (x: number, y: number) => number;
+  paint: () => CanvasTexture;
+  size: number;
+  /** Whether the ear beside it stands up, and needs a hole to pass through. */
+  hole: boolean;
+  /** Parts that stand out too far to be bent from the shell, like a nose. */
+  extras?: BufferGeometry[];
+};
+type Stroke = (width: number, ink: string, start: [number, number], ...bends: [number, number, number, number][]) => void;
 
-function maskPaint() {
+/** Paints a mask's face. X and Y turn mask positions into canvas ones. */
+function paintMask(draw: (ctx: CanvasRenderingContext2D, stroke: Stroke, X: (n: number) => number, Y: (n: number) => number) => void) {
   const size = 512;
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = size;
@@ -84,7 +99,7 @@ function maskPaint() {
   const X = (n: number) => size / 2 + (n * size) / 2.3;
   const Y = (n: number) => size / 2 - (n * size) / 2.3;
   /** A brush stroke through curves: start, then a bend and an end for each. */
-  const stroke = (width: number, ink: string, start: [number, number], ...bends: [number, number, number, number][]) => {
+  const stroke: Stroke = (width, ink, start, ...bends) => {
     ctx.lineWidth = width;
     ctx.strokeStyle = ink;
     ctx.lineCap = 'round';
@@ -93,36 +108,133 @@ function maskPaint() {
     for (const [a, b, c, d] of bends) ctx.quadraticCurveTo(X(a), Y(b), X(c), Y(d));
     ctx.stroke();
   };
-  ctx.fillStyle = css.paper;
-  ctx.fillRect(0, 0, size, size);
-  for (const s of [-1, 1]) {
-    ctx.fillStyle = css.persimmon;
-    ctx.beginPath();
-    ctx.moveTo(X(s * 0.78), Y(0.92));
-    ctx.lineTo(X(s * 0.36), Y(0.6));
-    ctx.lineTo(X(s * 0.74), Y(0.45));
-    ctx.fill();
-    stroke(15, css.persimmon, [s * 0.14, 0.1], [s * 0.4, 0.42, s * 0.72, 0.24]);
-    stroke(17, css.nightDeep, [s * 0.2, 0.02], [s * 0.42, 0.26, s * 0.64, 0.12]);
-    stroke(9, css.nightDeep, [s * 0.2, 0.02], [s * 0.42, 0.04, s * 0.64, 0.12]);
-    stroke(9, css.persimmon, [s * 0.3, -0.22], [s * 0.46, -0.18, s * 0.6, -0.1]);
-    stroke(9, css.persimmon, [s * 0.27, -0.34], [s * 0.4, -0.32, s * 0.5, -0.26]);
-  }
-  ctx.fillStyle = css.lamp;
-  ctx.beginPath();
-  ctx.arc(X(0), Y(0.42), 17, 0, 7);
-  ctx.fill();
-  ctx.fillStyle = css.nightDeep;
-  ctx.beginPath();
-  ctx.ellipse(X(0), Y(-0.66), 19, 12, 0, 0, 7);
-  ctx.fill();
-  stroke(7, css.nightDeep, [-0.16, -0.78], [0, -0.86, 0.16, -0.78]);
+  draw(ctx, stroke, X, Y);
   const texture = new CanvasTexture(canvas);
   texture.colorSpace = SRGBColorSpace;
   texture.anisotropy = 8;
   return texture;
 }
 
+/** A festival fox mask (狐面): a shallow shell with a snout. */
+const fox: Mask = {
+  size: 0.4, hole: true,
+  shell: (x, y) => 0.42 - 0.5 * x * x - 0.26 * (y - 0.1) ** 2 + 0.5 * Math.exp(-(x * x * 7 + (y + 0.55) ** 2 * 5)),
+  outline() {
+    const outline = new Shape();
+    outline.moveTo(0, -0.92);
+    outline.bezierCurveTo(0.26, -0.9, 0.3, -0.6, 0.55, -0.34);
+    outline.bezierCurveTo(0.84, -0.06, 0.86, 0.22, 0.8, 0.48);
+    outline.lineTo(0.84, 1.02);
+    outline.lineTo(0.36, 0.7);
+    outline.quadraticCurveTo(0, 0.78, -0.36, 0.7);
+    outline.lineTo(-0.84, 1.02);
+    outline.lineTo(-0.8, 0.48);
+    outline.bezierCurveTo(-0.86, 0.22, -0.84, -0.06, -0.55, -0.34);
+    outline.bezierCurveTo(-0.3, -0.6, -0.26, -0.9, 0, -0.92);
+    return outline;
+  },
+  paint: () => paintMask((ctx, stroke, X, Y) => {
+    ctx.fillStyle = css.paper;
+    ctx.fillRect(0, 0, 512, 512);
+    for (const s of [-1, 1]) {
+      ctx.fillStyle = css.persimmon;
+      ctx.beginPath();
+      ctx.moveTo(X(s * 0.78), Y(0.92));
+      ctx.lineTo(X(s * 0.36), Y(0.6));
+      ctx.lineTo(X(s * 0.74), Y(0.45));
+      ctx.fill();
+      stroke(15, css.persimmon, [s * 0.14, 0.1], [s * 0.4, 0.42, s * 0.72, 0.24]);
+      stroke(17, css.nightDeep, [s * 0.2, 0.02], [s * 0.42, 0.26, s * 0.64, 0.12]);
+      stroke(9, css.nightDeep, [s * 0.2, 0.02], [s * 0.42, 0.04, s * 0.64, 0.12]);
+      stroke(9, css.persimmon, [s * 0.3, -0.22], [s * 0.46, -0.18, s * 0.6, -0.1]);
+      stroke(9, css.persimmon, [s * 0.27, -0.34], [s * 0.4, -0.32, s * 0.5, -0.26]);
+    }
+    ctx.fillStyle = css.lamp;
+    ctx.beginPath();
+    ctx.arc(X(0), Y(0.42), 17, 0, 7);
+    ctx.fill();
+    ctx.fillStyle = css.nightDeep;
+    ctx.beginPath();
+    ctx.ellipse(X(0), Y(-0.66), 19, 12, 0, 0, 7);
+    ctx.fill();
+    stroke(7, css.nightDeep, [-0.16, -0.78], [0, -0.86, 0.16, -0.78]);
+  }),
+};
+
+const oval = (wide: number, top: number, chin: number) => () => {
+  const outline = new Shape();
+  outline.moveTo(0, -chin);
+  outline.bezierCurveTo(wide * 0.6, -chin, wide, -chin * 0.45, wide, 0.12);
+  outline.bezierCurveTo(wide, top * 0.8, wide * 0.6, top, 0, top);
+  outline.bezierCurveTo(-wide * 0.6, top, -wide, top * 0.8, -wide, 0.12);
+  outline.bezierCurveTo(-wide, -chin * 0.45, -wide * 0.6, -chin, 0, -chin);
+  return outline;
+};
+
+/** A tengu (天狗): a red mountain spirit with a very long nose, stern about brushwork. */
+const tengu: Mask = {
+  size: 0.38, hole: true,
+  outline: oval(0.8, 0.92, 0.92),
+  shell: (x, y) => 0.42 - 0.46 * x * x - 0.2 * y * y + 0.1 * Math.exp(-((Math.abs(x) - 0.4) ** 2 * 22 + (y + 0.12) ** 2 * 14)),
+  paint: () => paintMask((ctx, stroke, X, Y) => {
+    ctx.fillStyle = css.persimmon;
+    ctx.fillRect(0, 0, 512, 512);
+    for (const s of [-1, 1]) {
+      stroke(46, css.nightDeep, [s * 0.16, 0.36], [s * 0.36, 0.66, s * 0.66, 0.6]);
+      ctx.fillStyle = css.lamp;
+      ctx.beginPath();
+      ctx.ellipse(X(s * 0.36), Y(0.16), 34, 23, s * -0.25, 0, 7);
+      ctx.fill();
+      ctx.fillStyle = css.nightDeep;
+      ctx.beginPath();
+      ctx.arc(X(s * 0.33), Y(0.16), 12, 0, 7);
+      ctx.fill();
+      stroke(26, css.paper, [s * 0.08, -0.36], [s * 0.36, -0.3, s * 0.56, -0.58]);
+    }
+    stroke(16, css.nightDeep, [-0.2, -0.56], [0, -0.48, 0.2, -0.56]);
+    stroke(30, css.paper, [0, -0.74], [0.02, -0.82, 0, -0.92]);
+  }),
+  extras: [
+    dye(tube([[0, 0.02, 0.36], [0, -0.14, 0.75], [0, -0.36, 1.1], [0, -0.52, 1.38]], 0.14), color.persimmon),
+    dye(ball(0.155, 0.155, 0.155, [0, -0.52, 1.38], 10), color.persimmon),
+  ],
+};
+
+/** A hyottoko (ひょっとこ): the comic dancer who blows on the fire, mouth always off to one side. */
+const hyottoko: Mask = {
+  size: 0.44, hole: false,
+  outline: oval(0.84, 0.86, 0.86),
+  shell: (x, y) => 0.42 - 0.46 * x * x - 0.24 * y * y + 0.13 * Math.exp(-((Math.abs(x) - 0.45) ** 2 * 14 + (y + 0.16) ** 2 * 14)),
+  paint: () => paintMask((ctx, stroke, X, Y) => {
+    ctx.fillStyle = css.paper;
+    ctx.fillRect(0, 0, 512, 512);
+    // The spotted towel tied round its head.
+    ctx.fillStyle = css.current;
+    ctx.fillRect(0, 0, 512, Y(0.5));
+    ctx.fillStyle = css.paper;
+    for (let i = 0; i < 14; i++) { ctx.beginPath(); ctx.arc(X(-0.78 + (i % 7) * 0.26), Y(i < 7 ? 0.62 : 0.8), 12, 0, 7); ctx.fill(); }
+    ctx.fillStyle = `${css.persimmon}88`;
+    for (const s of [-1, 1]) { ctx.beginPath(); ctx.arc(X(s * 0.5), Y(-0.16), 44, 0, 7); ctx.fill(); }
+    // One eye wide, one squeezed.
+    ctx.fillStyle = css.nightDeep;
+    ctx.beginPath();
+    ctx.arc(X(-0.32), Y(0.14), 25, 0, 7);
+    ctx.fill();
+    ctx.fillStyle = css.paper;
+    ctx.beginPath();
+    ctx.arc(X(-0.3), Y(0.17), 8, 0, 7);
+    ctx.fill();
+    stroke(15, css.nightDeep, [0.16, 0.12], [0.33, 0.24, 0.52, 0.1]);
+    stroke(20, css.nightDeep, [-0.54, 0.34], [-0.36, 0.5, -0.16, 0.38]);
+    stroke(20, css.nightDeep, [0.14, 0.3], [0.34, 0.4, 0.54, 0.28]);
+    stroke(10, css.nightDeep, [-0.08, -0.1], [0, -0.18, 0.08, -0.1]);
+  }),
+  extras: [
+    dye(tube([[0.06, -0.42, 0.3], [0.16, -0.43, 0.52], [0.26, -0.42, 0.66]], 0.13, 14), color.paper),
+    dye(tube([[0.25, -0.42, 0.65], [0.29, -0.42, 0.7]], 0.15, 4), color.persimmon),
+    dye(ball(0.07, 0.07, 0.03, [0.3, -0.42, 0.72], 8), color.nightDeep),
+  ],
+};
 /** Splits every triangle in four, so a flat shape can be bent into a curve. */
 function finer(points: Vector3[]) {
   const out: Vector3[] = [];
@@ -134,9 +246,8 @@ function finer(points: Vector3[]) {
   return out;
 }
 
-/** A festival fox mask (狐面) worn on the side of the head. The hole is cut where the ear really passes through. */
-function foxMask() {
-  const size = 0.4;
+/** A mask worn on the side of the head. The hole is cut where the ear really passes through. */
+function wear({ size, shell, outline: draw, paint, hole: pierced, extras }: Mask, HEAD: Head, cut: Cut, piece: Piece) {
   const holder = new Group();
   holder.rotation.copy(new Euler(-0.6, 0.95, -0.35, 'YXZ'));
   const out = new Vector3(0, 0, 1).applyEuler(holder.rotation);
@@ -154,20 +265,10 @@ function foxMask() {
   const across = new Vector3(Math.cos(EAR.tilt), -Math.sin(EAR.tilt), 0).transformDirection(inside);
   const wide = (Math.max(0.05, 0.2 - t * 0.5) / size) * 1.22;
 
-  const outline = new Shape();
-  outline.moveTo(0, -0.92);
-  outline.bezierCurveTo(0.26, -0.9, 0.3, -0.6, 0.55, -0.34);
-  outline.bezierCurveTo(0.84, -0.06, 0.86, 0.22, 0.8, 0.48);
-  outline.lineTo(0.84, 1.02);
-  outline.lineTo(0.36, 0.7);
-  outline.quadraticCurveTo(0, 0.78, -0.36, 0.7);
-  outline.lineTo(-0.84, 1.02);
-  outline.lineTo(-0.8, 0.48);
-  outline.bezierCurveTo(-0.86, 0.22, -0.84, -0.06, -0.55, -0.34);
-  outline.bezierCurveTo(-0.3, -0.6, -0.26, -0.9, 0, -0.92);
+  const outline = draw();
   const hole = new Path();
   hole.absellipse(at.x, at.y, wide, wide * 0.8, 0, Math.PI * 2, true, Math.atan2(across.y, across.x));
-  outline.holes.push(hole);
+  if (pierced) outline.holes.push(hole);
 
   const flat = new ShapeGeometry(outline, 16).toNonIndexed();
   let points = Array.from({ length: flat.attributes.position!.count }, (_, i) => new Vector3().fromBufferAttribute(flat.attributes.position!, i));
@@ -181,7 +282,7 @@ function foxMask() {
 
   const mesh = new Mesh(flat, new ShaderMaterial({
     side: DoubleSide,
-    uniforms: { ...shared, paint: { value: maskPaint() } },
+    uniforms: { ...shared, cut, paint: { value: paint() } },
     vertexShader: 'varying vec2 vUv; varying vec3 vNormal2; void main() { vUv = uv; vNormal2 = normalMatrix * normal; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: /* glsl */ `
       uniform sampler2D paint; varying vec2 vUv; varying vec3 vNormal2;
@@ -194,6 +295,7 @@ function foxMask() {
   }));
   mesh.frustumCulled = false;
   holder.add(mesh);
+  if (extras) holder.add(piece(...extras));
   return holder;
 }
 
@@ -210,6 +312,8 @@ export type Pose = {
 
 export type Cat = {
   group: Group;
+  /** From the paws to the top of the ears, in the cat's own units. */
+  tall: number;
   pose: (pose: Pose, eyes: Eyes) => void;
   /** Holds on to an edge this far up its body, or not at all. */
   holdAt: (height: number | null) => void;
@@ -217,80 +321,206 @@ export type Cat = {
   cutBelow: (row: number) => void;
 };
 
-/** A small calico with a fox mask on the side of its head. It only knows how to look, not why. */
-export function makeCat(): Cat {
-  const { paper, persimmon, nightDeep, dusk, lamp, current } = color;
+type Profile = {
+  /** From the paws to the top of the ears, in the cat's own units. */
+  tall: number;
+  body: { outline: [number, number][]; tint: Color; coat: number };
+  head: Head & { height: number; tint: Color; coat: number };
+  ears: { folded: true; tint: Color } | { folded: false; outer: [number, number][]; inner: [number, number][]; tints: [Color, Color]; insides: [Color, Color]; coat: number };
+  paws: Color;
+  /** The paw that holds the tool, if it needs to stand out from it. */
+  grip?: Color;
+  muzzle: Color;
+  eye: Color | null;
+  collar: { tint: Color; y: number; wide: number; bell: Color };
+  tail: { path: Point[]; radius: number; tint: Color; coat: number; tip: Color; at: Point };
+  whisker: Color;
+  mask: Mask;
+  strap: Color;
+  marks?: BufferGeometry[];
+  /** What it holds up in its paw, standing on the paw at the origin. */
+  prop?: () => BufferGeometry[];
+};
+
+/** Smoke from a fresh inkstone. */
+const smoke = mix(color.dusk, color.paper, 0.52);
+const golden = mix(color.lamp, color.paper, 0.18);
+const bamboo = mix(color.lamp, color.persimmon, 0.45);
+
+const profiles: Record<GameId, () => Profile> = {
+  /** A small calico. */
+  flashcards: () => ({
+    tall: 1.7,
+    body: { outline: [[0, 0], [0.4, 0], [0.47, 0.1], [0.46, 0.26], [0.38, 0.5], [0.29, 0.7], [0.2, 0.84], [0, 0.92]], tint: color.paper, coat: Coat.body },
+    head: { x: 0.47, y: 0.385, z: 0.39, height: 1.08, tint: color.paper, coat: Coat.head },
+    ears: {
+      folded: false, coat: Coat.plain, tints: [color.nightDeep, color.persimmon], insides: [color.dusk, color.paper],
+      outer: [[0.2, -0.08], [0.185, 0.05], [0.12, 0.2], [0.055, 0.31], [0, 0.345]], inner: [[0.115, 0], [0.1, 0.08], [0.055, 0.19], [0, 0.25]],
+    },
+    paws: color.paper, muzzle: color.paper, eye: null, whisker: color.dusk,
+    collar: { tint: color.persimmon, y: 0.72, wide: 0.27, bell: color.lamp },
+    tail: { path: [[0, 0, 0], [0.4, -0.04, 0.08], [0.56, 0.18, 0.16], [0.46, 0.42, 0.18], [0.58, 0.62, 0.2]], radius: 0.075, tint: color.persimmon, coat: Coat.tail, tip: color.nightDeep, at: [0.2, 0.1, -0.28] },
+    mask: fox, strap: color.current,
+  }),
+  /** Tall and slim, the color of thin ink, and dipped in the thick kind. */
+  brush: () => ({
+    tall: 2.1,
+    body: { outline: [[0, 0], [0.31, 0], [0.38, 0.1], [0.37, 0.3], [0.29, 0.66], [0.22, 0.96], [0.17, 1.14], [0, 1.22]], tint: smoke, coat: Coat.plain },
+    head: { x: 0.42, y: 0.35, z: 0.36, height: 1.42, tint: smoke, coat: Coat.plain },
+    ears: {
+      folded: false, coat: Coat.inkEar, tints: [smoke, smoke], insides: [color.dusk, color.dusk],
+      outer: [[0.19, -0.1], [0.175, 0.06], [0.115, 0.26], [0.05, 0.42], [0, 0.47]], inner: [[0.105, 0], [0.09, 0.1], [0.045, 0.26], [0, 0.34]],
+    },
+    paws: color.nightDeep, muzzle: mix(smoke, color.paper, 0.55), eye: color.lamp, whisker: color.paper,
+    collar: { tint: color.nightDeep, y: 1.06, wide: 0.22, bell: color.persimmon },
+    tail: { path: [[0, 0, 0], [0.34, -0.03, 0.1], [0.5, 0.24, 0.14], [0.4, 0.56, 0.12], [0.5, 0.92, 0.1]], radius: 0.055, tint: smoke, coat: Coat.inkTail, tip: color.nightDeep, at: [0.16, 0.08, -0.24] },
+    mask: tengu, strap: color.paper,
+    marks: [dye(ball(0.2, 0.34, 0.1, [0, 0.66, 0.2]), mix(smoke, color.paper, 0.55))],
+    prop: () => [
+      dye(new CylinderGeometry(0.036, 0.042, 1.02, 14).translate(0, 0.16, 0), bamboo),
+      dye(new CylinderGeometry(0.062, 0.05, 0.12, 14).translate(0, 0.7, 0), color.persimmon),
+      dye(lathe([[0.058, 0.75], [0.1, 0.86], [0.085, 0.98], [0.03, 1.12], [0, 1.18]], 18, 18), color.paper),
+      dye(lathe([[0.092, 0.97], [0.066, 1.05], [0.032, 1.14], [0, 1.2]], 14, 18), color.nightDeep),
+      dye(tube([[0.03, 0.99, 0.086], [0.024, 1.05, 0.066], [0.012, 1.11, 0.044]], 0.011, 8), color.paper),
+      dye(tube([[0, -0.35, 0], [0.05, -0.46, 0.02], [0, -0.52, 0.03]], 0.014, 10), color.persimmon),
+    ],
+  }),
+  /** Round and golden, with folded ears and somebody's drawing all over it. */
+  words: () => ({
+    tall: 1.58,
+    body: { outline: [[0, 0], [0.5, 0], [0.61, 0.12], [0.6, 0.32], [0.5, 0.56], [0.36, 0.72], [0.22, 0.8], [0, 0.86]], tint: golden, coat: Coat.tabbyBody },
+    head: { x: 0.56, y: 0.42, z: 0.43, height: 1.03, tint: golden, coat: Coat.tabbyHead },
+    ears: { folded: true, tint: golden },
+    paws: color.paper, grip: golden, muzzle: color.paper, eye: null, whisker: color.nightDeep,
+    collar: { tint: color.dusk, y: 0.68, wide: 0.36, bell: color.persimmon },
+    tail: { path: [[0, 0, 0], [0.32, 0, 0.06], [0.42, 0.16, 0.14], [0.32, 0.3, 0.16]], radius: 0.115, tint: golden, coat: Coat.plain, tip: color.persimmon, at: [0.36, 0.12, -0.24] },
+    mask: hyottoko, strap: color.current,
+    marks: [
+      dye(ball(0.27, 0.24, 0.12, [0, 0.3, 0.44]), color.paper),
+      dye(tube([[-0.13, 0.42, 0.55], [-0.06, 0.36, 0.565], [-0.1, 0.3, 0.567], [-0.02, 0.27, 0.567], [-0.04, 0.2, 0.56]], 0.018, 20), color.current),
+      dye(tube([[0.06, 0.41, 0.56], [0.15, 0.38, 0.545], [0.07, 0.33, 0.567], [0.16, 0.29, 0.55]], 0.018, 18), color.persimmon),
+    ],
+    prop: () => [
+      dye(new CylinderGeometry(0.1, 0.1, 0.62, 18).translate(0, 0.1, 0), color.current),
+      dye(new CylinderGeometry(0.105, 0.105, 0.4, 18).translate(0, 0.08, 0), color.paper),
+      dye(new CylinderGeometry(0.108, 0.108, 0.05, 18).translate(0, 0.24, 0), color.nightDeep),
+      dye(new CylinderGeometry(0.108, 0.108, 0.05, 18).translate(0, -0.08, 0), color.nightDeep),
+      dye(lathe([[0.1, 0.41], [0.085, 0.43], [0.04, 0.55], [0.028, 0.57], [0, 0.575]], 14, 18), color.current),
+    ],
+  }),
+};
+
+/** One stall's cat. They all move the same way. It only knows how to look, not why. */
+export function makeCat(id: GameId): Cat {
+  const { paper, nightDeep, persimmon } = color;
+  const it = profiles[id]();
+  const cut: Cut = { value: -1 };
+  const fur = makeFur(cut);
+  const piece: Piece = (...parts) => {
+    const mesh = new Mesh(mergeGeometries(parts), fur);
+    mesh.frustumCulled = false;
+    return mesh;
+  };
   const group = new Group();
+  const { collar, tail: t, head: h } = it;
+  /** How far out this cat's front is, next to the calico. */
+  const wide = it.body.outline[2]![0] / 0.47;
 
   group.add(piece(
-    dye(lathe([[0, 0], [0.4, 0], [0.47, 0.1], [0.46, 0.26], [0.38, 0.5], [0.29, 0.7], [0.2, 0.84], [0, 0.92]], 36, 48).scale(1, 1, 0.86), paper, Coat.body),
-    dye(ball(0.13, 0.1, 0.17, [0.17, 0.08, 0.37]), paper),
-    dye(tube([[-0.27, 0.72, 0.1], [0, 0.66, 0.29], [0.27, 0.72, 0.1], [0, 0.8, -0.24], [-0.27, 0.72, 0.1]], 0.045, 40), persimmon),
-    dye(ball(0.085, 0.085, 0.085, [0, 0.6, 0.335]), lamp),
-    dye(new BoxGeometry(0.02, 0.07, 0.02).translate(0, 0.575, 0.415), nightDeep),
+    dye(lathe(it.body.outline, 36, 48).scale(1, 1, 0.86), it.body.tint, it.body.coat),
+    dye(ball(0.13, 0.1, 0.17, [0.17 * wide, 0.08, 0.37 * wide]), it.paws),
+    dye(tube([[-collar.wide, collar.y, 0.1], [0, collar.y - 0.06, collar.wide + 0.02], [collar.wide, collar.y, 0.1], [0, collar.y + 0.08, -collar.wide + 0.03], [-collar.wide, collar.y, 0.1]], 0.045, 40), collar.tint),
+    dye(ball(0.085, 0.085, 0.085, [0, collar.y - 0.12, collar.wide + 0.065]), collar.bell),
+    dye(new BoxGeometry(0.02, 0.07, 0.02).translate(0, collar.y - 0.145, collar.wide + 0.145), nightDeep),
+    ...(it.marks ?? []),
   ));
 
   const tail = new Group();
-  tail.position.set(0.2, 0.1, -0.28);
-  tail.add(piece(
-    dye(tube([[0, 0, 0], [0.4, -0.04, 0.08], [0.56, 0.18, 0.16], [0.46, 0.42, 0.18], [0.58, 0.62, 0.2]], 0.075), persimmon, Coat.tail),
-    dye(ball(0.075, 0.075, 0.075, [0.58, 0.62, 0.2], 10), nightDeep),
-  ));
+  tail.position.set(...t.at);
+  tail.add(piece(dye(tube(t.path, t.radius), t.tint, t.coat), dye(ball(t.radius, t.radius, t.radius, t.path.at(-1), 10), t.tip)));
   group.add(tail);
 
-  const restingPaw = piece(dye(ball(0.13, 0.1, 0.17, [-0.17, 0.08, 0.37]), paper));
+  const restingPaw = piece(dye(ball(0.13, 0.1, 0.17, [-0.17 * wide, 0.08, 0.37 * wide]), it.paws));
   const raisedPaw = new Group();
-  raisedPaw.position.set(-0.3, 0.52, 0.1);
-  raisedPaw.add(piece(
-    dye(tube([[0, 0, 0], [-0.14, 0.12, 0.1], [-0.17, 0.34, 0.16], [-0.15, 0.5, 0.17]], 0.085), paper),
-    dye(ball(0.115, 0.12, 0.1, [-0.15, 0.54, 0.18]), paper),
-  ));
-  const edgePaws = piece(...[-1, 1].map((s) => dye(ball(0.12, 0.1, 0.12, [s * 0.34, 0.05, 0.5]), paper)));
-  group.add(restingPaw, raisedPaw, edgePaws);
+  const edgePaws = piece(...[-1, 1].map((s) => dye(ball(0.12, 0.1, 0.12, [s * 0.34, 0.05, 0.5]), it.paws)));
+  if (it.prop) {
+    // One paw always has its tool, so the other stays on the ground.
+    const reach: Point = [-0.27 * wide, 0.13, 0.3];
+    raisedPaw.position.set(-0.24 * wide, collar.y * 0.68, 0.12);
+    const tool = piece(...it.prop());
+    tool.position.set(...reach);
+    tool.rotation.z = 0.14;
+    raisedPaw.add(tool, piece(
+      dye(tube([[0, 0, 0], [reach[0] * 0.6, -0.05, 0.16], [reach[0], reach[1] - 0.03, reach[2] - 0.05]], 0.085), it.body.tint),
+      dye(ball(0.12, 0.11, 0.12, reach), it.grip ?? it.paws),
+    ));
+    group.add(piece(dye(ball(0.13, 0.1, 0.17, [-0.17 * wide, 0.08, 0.37 * wide]), it.paws)));
+  } else {
+    raisedPaw.position.set(-0.3, 0.52, 0.1);
+    raisedPaw.add(piece(
+      dye(tube([[0, 0, 0], [-0.14, 0.12, 0.1], [-0.17, 0.34, 0.16], [-0.15, 0.5, 0.17]], 0.085), it.paws),
+      dye(ball(0.115, 0.12, 0.1, [-0.15, 0.54, 0.18]), it.paws),
+    ));
+    group.add(restingPaw);
+  }
+  group.add(raisedPaw, edgePaws);
 
   const head = new Group();
   head.rotation.order = 'YXZ';
-  head.position.set(0, 1.08, 0.06);
-  const ears = [-1, 1].flatMap((s) => {
-    const place = (g: BufferGeometry) => g.rotateZ(-s * EAR.tilt).translate(s * EAR.x, EAR.y, EAR.z);
-    return [
-      dye(place(lathe([[0.2, -0.08], [0.185, 0.05], [0.12, 0.2], [0.055, 0.31], [0, 0.345]], 18, 28).scale(1, 1, 0.55)), s < 0 ? nightDeep : persimmon),
-      dye(place(lathe([[0.115, 0], [0.1, 0.08], [0.055, 0.19], [0, 0.25]], 12, 18).scale(1, 1, 0.5).translate(0, 0.01, 0.062)), s < 0 ? dusk : paper),
-    ];
-  });
+  head.position.set(0, h.height, 0.06);
+  /** Places something on the face as if this were the calico's head. */
+  const [fx, fy, fz] = [h.x / 0.47, h.y / 0.385, h.z / 0.39];
+  const face = (g: BufferGeometry) => g.scale(fx, fy, fz);
+  const { ears: e } = it;
+  const ears = e.folded
+    ? [-1, 1].map((s) => dye(ball(0.17, 0.06, 0.13).rotateX(0.75).rotateZ(-s * 0.62).translate(s * 0.35, 0.32, 0.12), e.tint))
+    : [-1, 1].flatMap((s, i) => {
+      const place = (g: BufferGeometry) => g.rotateZ(-s * EAR.tilt).translate(s * EAR.x * fx, EAR.y * fy, EAR.z);
+      return [
+        dye(place(lathe(e.outer, 18, 28).scale(1, 1, 0.55)), e.tints[i]!, e.coat),
+        dye(place(lathe(e.inner, 12, 18).scale(1, 1, 0.5).translate(0, 0.01, 0.062)), e.insides[i]!),
+      ];
+    });
   const whiskers = [-1, 1].flatMap((s) => [0, 1].map((k) =>
-    dye(tube([[s * 0.2, -0.1 - k * 0.045, 0.33], [s * 0.4, -0.09 - k * 0.08, 0.3], [s * 0.56, -0.06 - k * 0.11, 0.22]], 0.0075, 10), dusk)));
+    dye(face(tube([[s * 0.2, -0.1 - k * 0.045, 0.33], [s * 0.4, -0.09 - k * 0.08, 0.3], [s * 0.56, -0.06 - k * 0.11, 0.22]], 0.0075, 10)), it.whisker)));
   head.add(piece(
-    dye(ball(HEAD.x, HEAD.y, HEAD.z, [0, 0, 0], 32), paper, Coat.head), ...ears, ...whiskers,
-    dye(ball(0.115, 0.075, 0.07, [-0.055, -0.12, 0.355]), paper), dye(ball(0.115, 0.075, 0.07, [0.055, -0.12, 0.355]), paper),
-    dye(ball(0.035, 0.025, 0.02, [0, -0.07, 0.425], 8), persimmon),
-    dye(tube([[0.2, 0.355, 0.16], [0, 0.345, 0.225], [-0.25, 0.27, 0.255], [-0.42, 0.13, 0.17], [-0.48, 0, -0.02]], 0.018), current),
+    dye(ball(h.x, h.y, h.z, [0, 0, 0], 32), h.tint, h.coat), ...ears, ...whiskers,
+    dye(face(ball(0.115, 0.075, 0.07, [-0.055, -0.12, 0.355])), it.muzzle), dye(face(ball(0.115, 0.075, 0.07, [0.055, -0.12, 0.355])), it.muzzle),
+    dye(face(ball(0.035, 0.025, 0.02, [0, -0.07, 0.425], 8)), persimmon),
+    dye(face(tube([[0.2, 0.355, 0.16], [0, 0.345, 0.225], [-0.25, 0.27, 0.255], [-0.42, 0.13, 0.17], [-0.48, 0, -0.02]], 0.018)), it.strap),
   ));
   const arc = (bend: number) => piece(...[-1, 1].map((s) => {
     const x = s * 0.175;
-    return dye(tube([[x - 0.07, bend < 0 ? 0.03 : 0, 0.366 - (s < 0 ? 0.02 : 0)], [x, bend, 0.375], [x + 0.07, bend < 0 ? 0.03 : 0, 0.366 - (s > 0 ? 0.02 : 0)]], 0.016, 12), nightDeep);
+    return dye(face(tube([[x - 0.07, bend < 0 ? 0.03 : 0, 0.366 - (s < 0 ? 0.02 : 0)], [x, bend, 0.375], [x + 0.07, bend < 0 ? 0.03 : 0, 0.366 - (s > 0 ? 0.02 : 0)]], 0.016, 12)), nightDeep);
   }));
   const eyes: Record<Eyes, Mesh> = {
     open: piece(...[-1, 1].flatMap((s) => [
-      dye(new SphereGeometry(1, 28, 14).scale(0.058, 0.078, 0.03).rotateY(s * 0.42).translate(s * 0.175, 0, 0.352), nightDeep),
-      dye(ball(0.018, 0.022, 0.012, [s * 0.175 + 0.022, 0.032, 0.385], 8), paper),
+      dye(face(new SphereGeometry(1, 28, 14).scale(it.eye ? 0.074 : 0.058, 0.078, 0.03).rotateY(s * 0.42).translate(s * 0.175, 0, 0.352)), it.eye ?? nightDeep),
+      ...(it.eye ? [dye(face(ball(0.032, 0.062, 0.02, [s * 0.17, 0, 0.374], 10)), nightDeep)] : []),
+      dye(face(ball(0.018, 0.022, 0.012, [s * 0.175 + 0.022, 0.032, 0.39], 8)), paper),
     ])),
     happy: arc(0.06),
     low: arc(-0.01),
   };
   eyes.open.position.y = 0.03;
-  head.add(eyes.open, eyes.happy, eyes.low, foxMask());
+  head.add(eyes.open, eyes.happy, eyes.low, wear(it.mask, h, cut, piece));
   group.add(head);
 
   return {
     group,
+    tall: it.tall,
     pose(p, look) {
       head.rotation.set(p.nod, p.turn, p.tilt);
       tail.rotation.z = p.tail;
-      restingPaw.visible = p.paw < 0.05;
-      raisedPaw.visible = !restingPaw.visible;
-      raisedPaw.scale.setScalar(MathUtils.lerp(0.4, 1, p.paw));
-      raisedPaw.rotation.x = (1 - p.paw) * 0.9;
+      if (it.prop) {
+        raisedPaw.rotation.set(-p.paw * 0.35, 0, -p.paw * 0.3);
+        raisedPaw.position.y = collar.y * (0.68 + p.paw * 0.08);
+      } else {
+        restingPaw.visible = p.paw < 0.05;
+        raisedPaw.visible = !restingPaw.visible;
+        raisedPaw.scale.setScalar(MathUtils.lerp(0.4, 1, p.paw));
+        raisedPaw.rotation.x = (1 - p.paw) * 0.9;
+      }
       for (const name of Object.keys(eyes) as Eyes[]) eyes[name].visible = name === look;
       eyes.open.scale.y = Math.max(0.08, p.lids);
     },

@@ -1,6 +1,10 @@
 # Fun with Nihongo
 
-A night market of small games for learning Japanese. The first stall is a flashcard game for hiragana, katakana and kanji, played alone or as a two-player race.
+A night market of small games for learning Japanese. Every game can be played alone or as a two-player race:
+
+- **Flashcards:** read hiragana, katakana or kanji, and type how it sounds.
+- **Brushwork:** see how it sounds, and write the character by hand.
+- **Crayon Words:** read a word, with a crayon picture as a clue, and type the English.
 
 ## Run it
 Needs Node 22.18 or newer.
@@ -24,4 +28,10 @@ npm start        # the built site, at http://localhost:4173
 `netlify.toml` holds the settings. Coop uses Netlify Server, which needs a credit-based Netlify plan. Publishing ends any race in progress.
 
 ## Add a game
-Replace a closed stall in `src/games/registry.ts` with an open one that points to a component in `src/games/<id>/`.
+1. Write its rules in `shared/games/<id>.ts`, and add them to `netlify/server/games.ts`.
+2. Build its card, input and settings in `src/games/<id>/`. `src/round/kit.ts` lists what a game supplies.
+3. Give it a cat in `src/scene/cat.ts` and `src/scene/keepers.ts`.
+4. Replace a closed stall in `src/games/registry.ts` with an open one.
+
+## Licences
+The files in `shared/strokes/` come from [KanjiVG](https://kanjivg.tagaini.net) and are under CC BY-SA 3.0. `npm run strokes` rebuilds them.

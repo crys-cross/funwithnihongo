@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { continuesReading, isCorrect, reveal } from './answers.ts';
 import { buildDeck, deckSize, defaultSettings, pool, readSettings, scriptOf, type Level, type Settings } from './deck.ts';
+import { flashcards } from './games/flashcards.ts';
 import { hiragana, katakana } from './kana.ts';
 import { advance, start } from './round.ts';
 
@@ -79,13 +80,13 @@ describe('answers', () => {
 
 test('advance: right answers score, help costs the point, repeats do nothing', () => {
   const deck = ['か', 'き'];
-  expect(advance(start, deck, { kind: 'answer', index: 0, text: 'ki' })).toBe(start);
-  const one = advance(start, deck, { kind: 'answer', index: 0, text: 'ka' });
+  expect(advance(start, deck, { kind: 'answer', index: 0, text: 'ki' }, flashcards)).toBe(start);
+  const one = advance(start, deck, { kind: 'answer', index: 0, text: 'ka' }, flashcards);
   expect(one).toEqual({ index: 1, score: 1, helped: false });
-  expect(advance(one, deck, { kind: 'answer', index: 0, text: 'ka' })).toBe(one);
-  const helped = advance(one, deck, { kind: 'help', index: 1 });
-  expect(advance(helped, deck, { kind: 'help', index: 1 })).toBe(helped);
-  const done = advance(helped, deck, { kind: 'answer', index: 1, text: 'ki' });
+  expect(advance(one, deck, { kind: 'answer', index: 0, text: 'ka' }, flashcards)).toBe(one);
+  const helped = advance(one, deck, { kind: 'help', index: 1 }, flashcards);
+  expect(advance(helped, deck, { kind: 'help', index: 1 }, flashcards)).toBe(helped);
+  const done = advance(helped, deck, { kind: 'answer', index: 1, text: 'ki' }, flashcards);
   expect(done).toEqual({ index: 2, score: 1, helped: false });
-  expect(advance(done, deck, { kind: 'answer', index: 2, text: 'ka' })).toBe(done);
+  expect(advance(done, deck, { kind: 'answer', index: 2, text: 'ka' }, flashcards)).toBe(done);
 });

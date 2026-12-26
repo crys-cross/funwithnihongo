@@ -1,47 +1,34 @@
-import './flashcards.css';
-import { useState } from 'react';
-import { flushSync } from 'react-dom';
-import type { Settings } from '../../../shared/deck.ts';
-import { useVisibleArea } from '../../ui/useVisibleArea.ts';
+import { continuesReading, reveal } from '../../../shared/answers.ts';
+import { scriptOf, type Settings } from '../../../shared/deck.ts';
+import { flashcards } from '../../../shared/games/flashcards.ts';
+import { AnswerBox } from '../../round/AnswerBox.tsx';
+import { Game } from '../../round/Game.tsx';
+import type { Kit } from '../../round/kit.ts';
+import { scriptOptions } from '../../round/scriptOptions.tsx';
 import type { GameProps } from '../registry.ts';
-import { Coop, type CoopGoal } from './Coop.tsx';
-import { Modes } from './Modes.tsx';
-import { loadSettings, saveSettings } from './settings.ts';
-import { SettingsDialog } from './SettingsDialog.tsx';
-import { Solo } from './Solo.tsx';
 
-type Screen = { at: 'modes' } | { at: 'solo'; settings: Settings; id: number } | { at: 'coop'; goal: CoopGoal; id: number };
+const checks = { isCorrect: flashcards.isCorrect, continues: continuesReading };
+const romaji = (card: string) => reveal(card).answers.map((a) => a.romaji).join(', ');
 
-export default function Flashcards({ joinCode, onExit }: GameProps) {
-  useVisibleArea();
-  const [screen, setScreen] = useState<Screen>(joinCode ? { at: 'coop', goal: { t: 'join', code: joinCode }, id: 0 } : { at: 'modes' });
-  const [choosing, setChoosing] = useState<'solo' | 'coop' | null>(null);
-  const toModes = () => setScreen({ at: 'modes' });
+const kit: Kit<Settings, ReturnType<typeof scriptOptions.toDraft>> = {
+  id: 'flashcards',
+  rules: flashcards,
+  Face: ({ card }) => <b lang="ja" data-length={card.length}>{card}</b>,
+  Note: ({ card, answer }) => (answer ? <span className="card-answer">{romaji(card)}</span> : <span className="card-script">{scriptOf(card)}</span>),
+  Input: (props) => <AnswerBox {...props} checks={checks} example="ka, か…" label="Your answer, in romaji or kana" />,
+  Said({ card }) {
+    const { meaning } = reveal(card);
+    return <><b lang="ja">{card}</b> {romaji(card)}{meaning && `: ${meaning}`}</>;
+  },
+  wordy: (deck) => deck.some((card) => scriptOf(card) === 'kanji'),
+  answer: romaji,
+  Reviewed({ card }) {
+    const { meaning } = reveal(card);
+    return <><b lang="ja">{card}</b><span>{romaji(card)}{meaning && <small>{meaning}</small>}</span></>;
+  },
+  options: scriptOptions,
+};
 
-  const begin = (mode: 'solo' | 'coop', settings: Settings) => {
-    saveSettings(settings);
-    const id = Date.now();
-    // Render the round inside this tap, so phones let it open the keyboard.
-    flushSync(() => {
-      setChoosing(null);
-      setScreen(mode === 'solo' ? { at: 'solo', settings, id } : { at: 'coop', goal: { t: 'create', settings }, id });
-    });
-    document.querySelector<HTMLInputElement>('.answer input')?.focus();
-  };
-
-  if (screen.at === 'solo') return <Solo key={screen.id} settings={screen.settings} onStart={(s) => begin('solo', s)} onExit={toModes} />;
-  if (screen.at === 'coop') return <Coop key={screen.id} goal={screen.goal} onExit={toModes} onNewRoom={() => { toModes(); setChoosing('coop'); }} />;
-  return (
-    <>
-      <Modes onPick={setChoosing} onExit={onExit} />
-      {choosing && (
-        <SettingsDialog
-          initial={loadSettings()}
-          action={choosing === 'solo' ? 'Start round' : 'Get the link'}
-          onSubmit={(settings) => begin(choosing, settings)}
-          onClose={() => setChoosing(null)}
-        />
-      )}
-    </>
-  );
+export default function Flashcards(props: GameProps) {
+  return <Game kit={kit as unknown as Kit} {...props} />;
 }

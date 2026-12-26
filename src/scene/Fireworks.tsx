@@ -2,7 +2,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import { BufferGeometry, Color, Float32BufferAttribute, MathUtils, Points, ShaderMaterial, Vector2, Vector3 } from 'three';
 import { play } from '../sound.ts';
-import { type Cue, onCue } from './cues.ts';
+import { type Cue, onCue, type Spot } from './cues.ts';
 import { glows, halfView, REACH, skyPoint, toView } from './sky.ts';
 import { color } from './theme.ts';
 import { useDispose } from './useDispose.ts';
@@ -123,6 +123,8 @@ const shapes = {
   letter: (): Shell => ({ geometry: sparks(letter(FINISH), 4), fall: 0.12, hang: 1.7, life: 3.4, streak: 0.12 }),
 };
 type Shape = keyof typeof shapes;
+/** A shape made for one answer, from the player's own strokes. */
+const written = (points: Spot[]): Shell => ({ geometry: sparks(points.map(({ x, y }) => [x, y, 0, 1]), 5), fall: 0.12, hang: 0.9, life: 2.3, streak: 0.12 });
 const bursts: Shape[] = ['chrysanthemum', 'ring', 'chrysanthemum', 'willow'];
 
 /** Fireworks behind a game: one per right answer, a volley at the finish, then a slow few until the player moves on. */
@@ -147,6 +149,8 @@ export function Fireworks() {
   const next = useRef(0);
   const count = useRef(0);
   const heat = useRef([0, 0, 0]);
+  /** Shapes made for one answer, freed when their place in the pool is used again. */
+  const { current: own } = useRef(new Map<Points, BufferGeometry>());
   const screen = useRef(size);
   screen.current = size;
 
@@ -170,16 +174,19 @@ export function Fireworks() {
     const quiet = () => { waiting.forEach(clearTimeout); waiting.clear(); };
 
     /** `radius` is a share of half the view's height. */
-    const launch = (shape: Shape, view: Vector2, radius: number, tint: Color) => {
+    const launch = (shape: Shape | Shell, view: Vector2, radius: number, tint: Color, heart?: Color) => {
       const aspect = screen.current.width / screen.current.height;
       const points = pool[next.current++ % POOL]!;
-      const { geometry, ...shell } = shells[shape];
+      const { geometry, ...shell } = typeof shape === 'string' ? shells[shape] : shape;
       const { uniforms } = points.material as ShaderMaterial;
+      own.get(points)?.dispose();
+      own.delete(points);
+      if (typeof shape !== 'string') own.set(points, geometry);
       points.geometry = geometry;
       points.position.copy(skyPoint(view, DEPTH, aspect, camera.position));
       points.quaternion.copy(camera.quaternion);
       if (shape === 'ring') { points.rotateX(0.5 + Math.random() * 0.6); points.rotateY(Math.random() - 0.5); }
-      else if (shape !== 'letter') points.rotation.set(Math.random() * 3, Math.random() * 3, 0);
+      else if (typeof shape === 'string' && shape !== 'letter') points.rotation.set(Math.random() * 3, Math.random() * 3, 0);
       points.visible = true;
       const spread = radius * REACH * DEPTH;
       for (const [name, value] of Object.entries(shell)) uniforms[name]!.value = value;
@@ -187,7 +194,7 @@ export function Fireworks() {
       uniforms.spread!.value = spread;
       (uniforms.from!.value as Vector3).set((Math.random() - 0.5) * spread * 0.6, -spread * 2.4, 0);
       (uniforms.tint!.value as Color).copy(tint);
-      (uniforms.heart!.value as Color).copy(tint === color.persimmon ? color.lamp : tint === color.lamp ? color.persimmon : color.paper);
+      (uniforms.heart!.value as Color).copy(heart ?? (tint === color.persimmon ? color.lamp : tint === color.lamp ? color.persimmon : color.paper));
       later(RISE * 1000, () => {
         const third = Math.min(2, Math.max(0, Math.floor((view.x + 1) * 1.5)));
         const { at, tint: light } = glows[third]!;
@@ -208,7 +215,9 @@ export function Fireworks() {
     const stop = onCue((message: Cue) => {
       if (message.kind === 'burst') {
         const canvas = gl.domElement.getBoundingClientRect();
-        launch(bursts[count.current++ % bursts.length]!, toView(message.at, canvas), message.radius / (canvas.height / 2), color[message.tint]);
+        const [main, heart] = message.colors ? message.colors.map((c) => new Color(c)) as [Color, Color] : [color[message.tint]];
+        const shape = message.sparks?.length ? written(message.sparks) : bursts[count.current++ % bursts.length]!;
+        launch(shape, toView(message.at, canvas), message.radius / (canvas.height / 2), main, heart);
       }
       if (message.kind === 'clear') quiet();
       if (message.kind === 'finale') {
@@ -237,7 +246,7 @@ export function Fireworks() {
       }
     });
     return () => { stop(); quiet(); };
-  }, [camera, gl, pool, shells]);
+  }, [camera, gl, pool, shells, own]);
 
   useFrame((_, delta) => {
     const step = Math.min(delta, 0.05);
@@ -256,7 +265,7 @@ export function Fireworks() {
     });
   });
 
-  useEffect(() => () => { for (const glow of glows) glow.at.z = 0; }, []);
+  useEffect(() => () => { for (const glow of glows) glow.at.z = 0; own.forEach((geometry) => geometry.dispose()); own.clear(); }, [own]);
 
   return <>{pool.map((points, i) => <primitive key={i} object={points} />)}</>;
 }
