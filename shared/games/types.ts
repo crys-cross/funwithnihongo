@@ -1,4 +1,4 @@
-export type GameId = 'flashcards' | 'brush' | 'words';
+export type GameId = 'flashcards' | 'brush' | 'words' | 'numbers';
 
 export type BaseSettings = {
   /** Length of the whole round. null means no limit. */

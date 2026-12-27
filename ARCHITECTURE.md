@@ -66,6 +66,8 @@ Animation is a player setting in `src/ui/useMotion.ts`, on by default and saved 
 - "Show answer" marks the card as helped. The player still has to type it, and it scores nothing.
 - Solo loads only the data its settings need, and the clock starts once it's there.
 - Handwriting is judged by shape, in `shared/ink.ts`. The right order is tried first, then any order, and a closer look-alike means it's wrong. Kanji need the right number of strokes. Some kana, like き and さ, have a second accepted way. Any stroke order counts, and characters written out of order are listed in the results. That list stays on the player's device.
+- Number cards are the text shown: digits in normal mode, kanji in kanji mode. `shared/games/numbers.ts` makes the kanji and accepted readings by rule, so there is no number list. Sizes are spread evenly up to the chosen limit.
+- A game can convert what's typed before it's checked. Lucky Numbers turns romaji into hiragana this way. The answer box keeps the letters really typed and draws the hiragana over them, because changing the text can garble typing on Android.
 - All games share one rule for the fortune at the end of a round, in `src/round/fortune.ts`. The scene only reacts to it.
 
 ## Coop
@@ -95,6 +97,6 @@ Animation is a player setting in `src/ui/useMotion.ts`, on by default and saved 
 | `npm run check` | Types and lint |
 | `npm test` | Unit and room tests |
 | `npm run build` | Production client in `dist/` |
-| `npm start` | Serves `dist/` and coop from this computer, for same-Wi-Fi play without Netlify |
+| `npm start` | Serves `dist/` and coop from this computer, for same-Wi-Fi play without Netlify. Stop `npm run dev` first: both use the same race port. |
 | `npm run kanji` | Regenerates `shared/kanji.json` |
 | `npm run strokes` | Regenerates `shared/strokes/` |

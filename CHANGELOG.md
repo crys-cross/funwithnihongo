@@ -2,6 +2,16 @@
 
 Newest first. Each entry is headed `## X.Y.Z (YYYY-MM-DD): Title`
 
+## 0.5.0 (2026-12-27): Lucky Numbers
+
+- **Lucky Numbers** (算盤屋): a fourth stall, solo or as a race, with the same time settings as the others.
+- Normal mode shows a number, and you type it in Japanese. Romaji turns into hiragana as you type.
+- Kanji mode shows the number in kanji, and you type the digits. Phones open the number keypad.
+- Choose the highest number, from 10 to 1,000,000,000,000, and 10, 20, 50 or your own number of cards. Above 10,000, numbers have at most three digits that aren't zero.
+- An abacus on the card slides its beads to the number when you ask for the answer.
+- A new stall cat, Zeni: fluffy and cream with one gold eye and one silver-blue, a tanuki mask, a shop apron and an abacus.
+- Fixed in races: "Show answer" could show a kanji's reading twice.
+
 ## 0.4.0 (2026-12-26): Two new stalls
 
 - **Brushwork** (筆屋): see how a character sounds or what it means, and write it in ink. It has the same settings as the flashcards, solo or as a race.

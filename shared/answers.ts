@@ -50,7 +50,7 @@ export function isCorrect(char: string, typed: string): boolean {
 }
 
 /** The other common romaji spelling: si for shi, tu for tsu, zya for ja. */
-const kunrei = (romaji: string) => romaji
+export const kunrei = (romaji: string) => romaji
   .replaceAll('shi', 'si').replaceAll('chi', 'ti').replaceAll('tsu', 'tu').replaceAll('fu', 'hu').replaceAll('ji', 'zi')
   .replace(/sh(?=[auo])/g, 'sy').replace(/ch(?=[auo])/g, 'ty').replace(/j(?=[auo])/g, 'zy');
 

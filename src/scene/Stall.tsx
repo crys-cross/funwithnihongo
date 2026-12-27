@@ -142,6 +142,7 @@ const openRoofs = {
   persimmon: awning(color.paper, color.persimmon),
   dusk: awning(color.paper, mix(color.dusk, color.nightDeep, 0.25)),
   lamp: awning(color.paper, color.lamp),
+  teal: awning(color.paper, mix(color.current, color.nightDeep, 0.52)),
 };
 const closedRoof = awning(mix(color.night, color.dusk, 0.9), mix(color.nightDeep, color.dusk, 0.35));
 

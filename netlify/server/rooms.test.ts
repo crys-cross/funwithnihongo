@@ -3,6 +3,7 @@ import { reveal } from '../../shared/answers.ts';
 import { defaultSettings, type Settings } from '../../shared/deck.ts';
 import { brush } from '../../shared/games/brush.ts';
 import type { GameId } from '../../shared/games/types.ts';
+import { numbers, readingOf, valueOf } from '../../shared/games/numbers.ts';
 import { wordRules } from '../../shared/games/words.ts';
 import { encode, strokesOf } from '../../shared/ink.ts';
 import { type ClientMessage, GRACE_MS, type RoomState, type ServerMessage, winner } from '../../shared/protocol.ts';
@@ -330,6 +331,8 @@ test('a room only opens for its own game', () => {
 const draw = (card: string) => encode([...card].flatMap((char, i) => strokesOf(char)!.map((stroke) => stroke.map(([x, y]) => [x + i, y] as const))));
 test.each([
   { game: 'brush', settings: { ...brush.defaults, hiragana: { on: true, count: 6, basic: false }, kanji: { on: true, count: 4, level: 1 } }, solve: draw, wrong: draw('の') },
+  { game: 'numbers', settings: { ...numbers.defaults, limit: 1e12, count: 10 }, solve: (card: string) => readingOf(valueOf(card)).join(''), wrong: 'zzz' },
+  { game: 'numbers', settings: { ...numbers.defaults, kanji: true, limit: 1e12, count: 10 }, solve: (card: string) => String(valueOf(card)), wrong: '0' },
   { game: 'words', settings: wordRules.defaults, solve: (card: string) => readCard(card)!.word.english[0]!, wrong: 'zzz' },
 ] as { game: GameId; settings: Settings; solve: (card: string) => string; wrong: string }[])('a race of $game: the server judges every answer', ({ game, settings: chosen, solve, wrong }) => {
   const rooms = new Rooms();
@@ -350,5 +353,10 @@ test.each([
   expect(one.room.phase).toBe('results');
   expect(one.room.seats.map((seat) => seat!.progress.score)).toEqual([deck.length, 0]);
   // What a player wrote never reaches the other one.
-  expect(JSON.stringify(two.inbox.filter((m) => m.t === 'progress'))).not.toContain(solve(deck[1]!));
+  const heard = two.inbox.filter((m) => m.t === 'progress');
+  expect(heard.length).toBeGreaterThan(0);
+  for (const message of heard) {
+    expect(Object.keys(message).toSorted()).toEqual(['progress', 'round', 'seat', 't']);
+    expect(Object.keys(message.progress).toSorted()).toEqual(['helped', 'index', 'score']);
+  }
 });

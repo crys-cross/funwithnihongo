@@ -4,6 +4,7 @@ A night market of small games for learning Japanese. Every game can be played al
 
 - **Flashcards:** read hiragana, katakana or kanji, and type how it sounds.
 - **Brushwork:** see how it sounds, and write the character by hand.
+- **Lucky Numbers:** see a number and type it in Japanese, or see it in kanji and type the digits. Up to a trillion.
 - **Crayon Words:** read a word, with a crayon picture as a clue, and type the English.
 
 ## Run it

@@ -19,7 +19,7 @@ export type OpenGame = {
   /** Rows of five characters shown on the LED curtain. */
   cloth: string[];
   /** The roof's stripes, and seven things on the counter: characters, or crayon drawings. */
-  roof: 'persimmon' | 'dusk' | 'lamp';
+  roof: 'persimmon' | 'dusk' | 'lamp' | 'teal';
   wares: string[];
   Component: ComponentType<GameProps>;
 };
@@ -75,6 +75,17 @@ export const games: Game[] = [
     cloth: ['ことばの絵', 'たべものや', '犬猫山川花'],
     Component: lazy(() => import('./words/index.tsx')),
   },
-  { open: false, id: 'soon-2', tease: 'hammer' },
+  {
+    open: true,
+    id: 'numbers',
+    name: 'Lucky Numbers',
+    sign: '算盤屋',
+    reading: 'そろばんや',
+    blurb: 'Type numbers in Japanese.',
+    roof: 'teal',
+    wares: ['一', '三', '五', '七', '百', '千', '万'],
+    cloth: ['一二三四五', '六七八九十', '百千万億兆'],
+    Component: lazy(() => import('./numbers/index.tsx')),
+  },
   { open: false, id: 'soon-3', tease: 'peek' },
 ];

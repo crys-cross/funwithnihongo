@@ -1,11 +1,12 @@
 import { expect, test } from 'vitest';
 import { continuesReading, isCorrect } from '../../shared/answers.ts';
 import { continuesMeaning, isMeaning } from '../../shared/words/words.ts';
-import { Leftovers } from './leftovers.ts';
+import { continuesNumber, isNumber } from '../../shared/games/numbers.ts';
+import { type Checks, Leftovers } from './leftovers.ts';
 
 /** Types keys through a run of cards, the way AnswerBox does. Returns how many were cleared and what's left in the box. */
-function type(cards: string[], keys: string, gap = 80) {
-  const leftovers = new Leftovers({ isCorrect, continues: continuesReading });
+function type(cards: string[], keys: string, checks: Checks = { isCorrect, continues: continuesReading }, gap = 80) {
+  const leftovers = new Leftovers(checks);
   let done = 0;
   let box = '';
   let now = 1000;
@@ -14,7 +15,7 @@ function type(cards: string[], keys: string, gap = 80) {
     const char = cards[done];
     if (key === '_' || !char) continue;
     box = leftovers.filter(char, box + key, now);
-    if (isCorrect(char, box)) { leftovers.answered(char, box, now); done += 1; box = ''; }
+    if (checks.isCorrect(char, box)) { leftovers.answered(char, box, now); done += 1; box = ''; }
   }
   return [done, box];
 }
@@ -37,3 +38,14 @@ test.each([
   ['ordinary fast typing', ['か', 'き', 'し'], 'kakishi', [3, '']],
   ['a wrong key stays in the box', ['食', 'か'], 'tax', [1, 'x']],
 ])('%s', (_name, cards, keys, result) => expect(type(cards, keys)).toEqual(result));
+
+test.each([
+  ['san then ni, typed fast', ['3', '2'], 'sanni', [2, '']],
+  ['san then ni, with a pause', ['3', '2'], 'san_ni', [2, '']],
+  ['sann then ichi, typed fast', ['3', '1'], 'sannichi', [2, '']],
+  ['sann then ichi, with a pause', ['3', '1'], 'sann_ichi', [2, '']],
+  ['sann then nana', ['3', '7'], 'sannnana', [2, '']],
+  ['three numbers in a row', ['300', '12', '1000'], 'sanbyakujuunisen', [3, '']],
+  ['digits for kanji', ['三百', '十二'], '30012', [2, '']],
+  ['an extra zero stays, so the mistake shows', ['三十', '十二'], '300', [1, '0']],
+])('numbers: %s', (_name, cards, keys, result) => expect(type(cards, keys, { isCorrect: isNumber, continues: continuesNumber })).toEqual(result));

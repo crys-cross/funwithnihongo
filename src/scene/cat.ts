@@ -235,6 +235,43 @@ const hyottoko: Mask = {
     dye(ball(0.07, 0.07, 0.03, [0.3, -0.42, 0.72], 8), color.nightDeep),
   ],
 };
+/** A tanuki (狸): the shopkeepers' good-luck animal, off to play a trick with a leaf on its head. */
+const tanukiFur = mix(mix(color.lamp, color.persimmon, 0.45), color.nightDeep, 0.3);
+const leaf = color.current.clone().offsetHSL(-0.16, -0.12, -0.24);
+const tanuki: Mask = {
+  size: 0.42, hole: true,
+  outline: oval(0.88, 0.8, 0.84),
+  shell: (x, y) => 0.42 - 0.44 * x * x - 0.24 * y * y + 0.22 * Math.exp(-(x * x * 9 + (y + 0.34) ** 2 * 12)),
+  paint: () => paintMask((ctx, stroke, X, Y) => {
+    const spot = (x: number, y: number, wide: number, tall: number, ink: string, lean = 0) => {
+      ctx.fillStyle = ink;
+      ctx.beginPath();
+      ctx.ellipse(X(x), Y(y), wide, tall, lean, 0, 7);
+      ctx.fill();
+    };
+    ctx.fillStyle = `#${tanukiFur.getHexString()}`;
+    ctx.fillRect(0, 0, 512, 512);
+    spot(0, -0.62, 150, 92, css.paper);
+    for (const s of [-1, 1]) {
+      spot(s * 0.42, 0.06, 74, 52, css.nightDeep, s * 0.5);
+      spot(s * 0.34, 0.12, 27, 27, css.paper);
+      spot(s * 0.32, 0.12, 14, 16, css.nightDeep);
+      stroke(26, css.paper, [s * 0.2, 0.42], [s * 0.38, 0.54, s * 0.58, 0.42]);
+    }
+    spot(0, -0.34, 66, 50, css.paper);
+    stroke(11, css.nightDeep, [-0.24, -0.52], [-0.12, -0.66, 0, -0.52], [0.12, -0.66, 0.24, -0.52]);
+  }),
+  extras: [
+    dye(ball(0.12, 0.085, 0.08, [0, -0.24, 0.66], 10), color.nightDeep),
+    ...[-1, 1].flatMap((s) => [
+      dye(ball(0.2, 0.2, 0.09, [s * 0.6, 0.66, 0.16], 12), tanukiFur),
+      dye(ball(0.11, 0.11, 0.05, [s * 0.6, 0.66, 0.235], 10), color.nightDeep),
+    ]),
+    // The leaf it changes shape with.
+    dye(ball(0.17, 0.27, 0.03, [0, 0, 0], 12).rotateX(-0.55).rotateZ(0.5).translate(-0.24, 0.72, 0.4), leaf),
+    dye(tube([[-0.36, 0.95, 0.27], [-0.24, 0.72, 0.435], [-0.09, 0.45, 0.55]], 0.016, 8), color.paper),
+  ],
+};
 /** Splits every triangle in four, so a flat shape can be bent into a curve. */
 function finer(points: Vector3[]) {
   const out: Vector3[] = [];
@@ -331,13 +368,16 @@ type Profile = {
   /** The paw that holds the tool, if it needs to stand out from it. */
   grip?: Color;
   muzzle: Color;
-  eye: Color | null;
+  /** Plain dark eyes, one color, or a different one on each side. */
+  eye: Color | [Color, Color] | null;
   collar: { tint: Color; y: number; wide: number; bell: Color };
   tail: { path: Point[]; radius: number; tint: Color; coat: number; tip: Color; at: Point };
   whisker: Color;
   mask: Mask;
   strap: Color;
   marks?: BufferGeometry[];
+  /** Fur that sticks out from its head. */
+  cheeks?: BufferGeometry[];
   /** What it holds up in its paw, standing on the paw at the origin. */
   prop?: () => BufferGeometry[];
 };
@@ -346,6 +386,48 @@ type Profile = {
 const smoke = mix(color.dusk, color.paper, 0.52);
 const golden = mix(color.lamp, color.paper, 0.18);
 const bamboo = mix(color.lamp, color.persimmon, 0.45);
+
+const cream = mix(color.paper, color.lamp, 0.1);
+const shadeCream = mix(cream, color.dusk, 0.16);
+
+/** Beads on six rods, one above the bar and four below, with a number already on it. */
+function abacus(): BufferGeometry[] {
+  const [wide, tall, rods] = [0.36, 0.92, 6];
+  const bar = -0.075;
+  const bead = () => lathe([[0, -0.026], [0.03, -0.024], [0.06, 0], [0.03, 0.024], [0, 0.026]], 6, 14).scale(1, 1, 0.8).rotateZ(Math.PI / 2);
+  const wood = (x: number, y: number, w: number, h: number) => dye(new BoxGeometry(w, h, 0.09).translate(x, y, 0), bamboo);
+  const lift = tall / 2 - 0.02;
+  return [
+    ...[-1, 1].flatMap((s) => [wood((s * wide) / 2, lift, 0.05, tall), wood(0, lift + (s * tall) / 2, wide + 0.05, 0.05)]),
+    wood(bar, lift, 0.025, tall),
+    ...Array.from({ length: rods }, (_, i) => {
+      const y = lift + (i - (rods - 1) / 2) * 0.143;
+      const ones = [2, 4, 1, 3, 0, 2][i]!;
+      return [
+        dye(new CylinderGeometry(0.01, 0.01, wide, 6).rotateZ(Math.PI / 2).translate(0, y, 0), color.nightDeep),
+        dye(bead().translate(i % 2 ? bar - 0.04 : bar - 0.065, y, 0), color.lamp),
+        ...Array.from({ length: 4 }, (_unused, n) => dye(bead().translate(bar + 0.04 + n * 0.05 + (n < ones ? 0 : 0.028), y, 0), color.persimmon)),
+      ];
+    }).flat(),
+  ];
+}
+
+/** Zeni's shop apron (前掛け): cloth cut from the same curve as its body, with an old coin on it. */
+function apron(outline: [number, number][], dyeing: Color): BufferGeometry[] {
+  const curve = new SplineCurve(outline.map(([x, y]) => new Vector2(x, y))).getPoints(48);
+  const part = (from: number, to: number, out: number, spread: number) =>
+    new LatheGeometry(curve.filter(({ y, x }) => y >= from && y <= to && x > 0.2).map(({ x, y }) => new Vector2(x + out, y)), 28, -spread, spread * 2).scale(1, 1, 0.86);
+  const coin = new Shape();
+  coin.absarc(0, 0, 0.105, 0, Math.PI * 2, false);
+  const hole = new Path();
+  hole.moveTo(-0.034, -0.034).lineTo(-0.034, 0.034).lineTo(0.034, 0.034).lineTo(0.034, -0.034).lineTo(-0.034, -0.034);
+  coin.holes.push(hole);
+  return [
+    dye(part(0.05, 0.52, 0.018, 0.82), dyeing),
+    dye(part(0.47, 0.55, 0.03, Math.PI), color.persimmon),
+    dye(new ShapeGeometry(coin, 24).rotateX(-0.16).translate(0, 0.3, 0.475), color.lamp),
+  ];
+}
 
 const profiles: Record<GameId, () => Profile> = {
   /** A small calico. */
@@ -408,6 +490,32 @@ const profiles: Record<GameId, () => Profile> = {
       dye(lathe([[0.1, 0.41], [0.085, 0.43], [0.04, 0.55], [0.028, 0.57], [0, 0.575]], 14, 18), color.current),
     ],
   }),
+  /** Zeni (銭), a fluffy shopkeeper with one gold eye and one silver: the luckiest kind of cat. */
+  numbers: () => {
+    const outline: [number, number][] = [[0, 0], [0.43, 0], [0.53, 0.11], [0.52, 0.3], [0.43, 0.54], [0.33, 0.74], [0.22, 0.86], [0, 0.93]];
+    const tuft = (at: Point, size: number, lean: number) => dye(lathe([[size * 0.55, 0], [size * 0.42, size * 0.6], [0, size * 1.5]], 8, 12).scale(1, 1, 0.6).rotateZ(lean).translate(...at), cream);
+    return {
+      tall: 1.75,
+      body: { outline, tint: cream, coat: Coat.plain },
+      head: { x: 0.51, y: 0.395, z: 0.4, height: 1.12, tint: cream, coat: Coat.plain },
+      ears: {
+        folded: false, coat: Coat.plain, tints: [cream, cream], insides: [mix(color.persimmon, cream, 0.45), mix(color.persimmon, cream, 0.45)],
+        outer: [[0.2, -0.08], [0.18, 0.05], [0.115, 0.18], [0.05, 0.28], [0, 0.31]], inner: [[0.115, 0], [0.1, 0.07], [0.055, 0.17], [0, 0.22]],
+      },
+      paws: color.paper, grip: color.paper, muzzle: color.paper, whisker: color.dusk,
+      eye: [color.lamp, mix(color.current, color.paper, 0.3)],
+      collar: { tint: color.night, y: 0.76, wide: 0.3, bell: color.lamp },
+      tail: { path: [[0, 0, 0], [0.32, 0, 0.06], [0.48, 0.2, 0.1], [0.42, 0.46, 0.1], [0.5, 0.66, 0.1]], radius: 0.15, tint: cream, coat: Coat.plain, tip: color.paper, at: [0.26, 0.14, -0.3] },
+      mask: tanuki, strap: color.persimmon,
+      marks: [
+        ...apron(outline, mix(color.night, color.current, 0.13)),
+        // A ruff that spills over the collar.
+        ...[-0.5, -0.25, 0, 0.25, 0.5].map((a) => dye(ball(0.105, 0.13, 0.07, [Math.sin(a) * 0.36, 0.66 - Math.cos(a) * 0.05, Math.cos(a) * 0.33], 10), a % 0.5 ? shadeCream : cream)),
+      ],
+      cheeks: [-1, 1].flatMap((s) => [tuft([s * 0.42, -0.06, 0.1], 0.17, -s * 1.6), tuft([s * 0.39, -0.17, 0.12], 0.18, -s * 1.95)]),
+      prop: abacus,
+    };
+  },
 };
 
 /** One stall's cat. They all move the same way. It only knows how to look, not why. */
@@ -484,7 +592,7 @@ export function makeCat(id: GameId): Cat {
   const whiskers = [-1, 1].flatMap((s) => [0, 1].map((k) =>
     dye(face(tube([[s * 0.2, -0.1 - k * 0.045, 0.33], [s * 0.4, -0.09 - k * 0.08, 0.3], [s * 0.56, -0.06 - k * 0.11, 0.22]], 0.0075, 10)), it.whisker)));
   head.add(piece(
-    dye(ball(h.x, h.y, h.z, [0, 0, 0], 32), h.tint, h.coat), ...ears, ...whiskers,
+    dye(ball(h.x, h.y, h.z, [0, 0, 0], 32), h.tint, h.coat), ...ears, ...whiskers, ...(it.cheeks ?? []),
     dye(face(ball(0.115, 0.075, 0.07, [-0.055, -0.12, 0.355])), it.muzzle), dye(face(ball(0.115, 0.075, 0.07, [0.055, -0.12, 0.355])), it.muzzle),
     dye(face(ball(0.035, 0.025, 0.02, [0, -0.07, 0.425], 8)), persimmon),
     dye(face(tube([[0.2, 0.355, 0.16], [0, 0.345, 0.225], [-0.25, 0.27, 0.255], [-0.42, 0.13, 0.17], [-0.48, 0, -0.02]], 0.018)), it.strap),
@@ -494,11 +602,14 @@ export function makeCat(id: GameId): Cat {
     return dye(face(tube([[x - 0.07, bend < 0 ? 0.03 : 0, 0.366 - (s < 0 ? 0.02 : 0)], [x, bend, 0.375], [x + 0.07, bend < 0 ? 0.03 : 0, 0.366 - (s > 0 ? 0.02 : 0)]], 0.016, 12)), nightDeep);
   }));
   const eyes: Record<Eyes, Mesh> = {
-    open: piece(...[-1, 1].flatMap((s) => [
-      dye(face(new SphereGeometry(1, 28, 14).scale(it.eye ? 0.074 : 0.058, 0.078, 0.03).rotateY(s * 0.42).translate(s * 0.175, 0, 0.352)), it.eye ?? nightDeep),
-      ...(it.eye ? [dye(face(ball(0.032, 0.062, 0.02, [s * 0.17, 0, 0.374], 10)), nightDeep)] : []),
+    open: piece(...[-1, 1].flatMap((s) => {
+      const eye = Array.isArray(it.eye) ? it.eye[s < 0 ? 0 : 1]! : it.eye;
+      return [
+      dye(face(new SphereGeometry(1, 28, 14).scale(eye ? 0.074 : 0.058, 0.078, 0.03).rotateY(s * 0.42).translate(s * 0.175, 0, 0.352)), eye ?? nightDeep),
+      ...(eye ? [dye(face(ball(0.032, 0.062, 0.02, [s * 0.17, 0, 0.374], 10)), nightDeep)] : []),
       dye(face(ball(0.018, 0.022, 0.012, [s * 0.175 + 0.022, 0.032, 0.39], 8)), paper),
-    ])),
+      ];
+    })),
     happy: arc(0.06),
     low: arc(-0.01),
   };

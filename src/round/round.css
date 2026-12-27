@@ -156,7 +156,7 @@
 }
 .last-card p { grid-column: 2; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .last-card.is-wordy { align-items: end; min-height: 2.8em; }
-.is-wordy p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; line-height: 1.4; text-align: center; text-wrap: balance; }
+.is-wordy p:not(.last-hint) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; line-height: 1.4; text-align: center; text-wrap: balance; }
 .last-hint { display: none; }
 .perch { grid-column: 3; justify-self: end; width: var(--perch); }
 @media (min-width: 600px) { .last-card { --perch: 8rem; } }
@@ -164,9 +164,10 @@
 
 /* What you type lights up on LED cloth. */
 .answer { display: flex; gap: 0.5rem; width: 100%; max-width: 34rem; flex: none; }
+.answer-box { position: relative; flex: 1; min-width: 0; }
 .answer input {
-  flex: 1;
-  min-width: 0;
+  display: block;
+  width: 100%;
   height: 3.5rem;
   padding: 0 1rem;
   border: 2px solid var(--dusk);
@@ -180,6 +181,26 @@
 }
 /* Shrinks so "Tap to type" fits on narrow phones: 13.5rem is everything else in the row, and the hint is 5.5em wide. */
 .answer input::placeholder { font-size: min(1.75rem, (100vw - 13.5rem) / 5.6); color: color-mix(in srgb, var(--paper) 72%, var(--night-deep)); opacity: 1; }
+/* Hiragana drawn over the romaji really typed. A long answer keeps its end in view. */
+.answer .is-covered input { color: transparent; caret-color: transparent; }
+.answer .is-covered input::selection { color: transparent; background: transparent; }
+.answer-cover {
+  position: absolute;
+  inset: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0 1rem;
+  overflow: hidden;
+  pointer-events: none;
+  color: var(--current);
+  font: 1.75rem / 1.3 var(--font-led);
+  white-space: nowrap;
+}
+.answer-cover span { flex: none; margin-right: auto; }
+.answer-cover.is-picked span { color: var(--night-deep); background: var(--current); }
+.answer-cover i { display: inline-block; width: 2px; height: 1em; margin-left: 1px; vertical-align: -0.1em; background: var(--current); animation: caret 1.06s steps(1) infinite; }
+@keyframes caret { 50% { opacity: 0; } }
 .answer input:focus { border-color: var(--current); outline: none; }
 .answer input::selection { background: var(--current); color: var(--night-deep); }
 .answer .plain-button { padding-inline: 0.875rem; white-space: nowrap; }
@@ -282,7 +303,8 @@
   .is-race .board-score { grid-area: score; flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; font-size: var(--text-s); line-height: 1.2; }
   /* Tall enough for the stall cat to look over the answer box. */
   .is-race ~ .last-card { align-items: end; min-height: 2.25rem; }
-  .is-race ~ .last-card p { display: block; white-space: nowrap; line-height: inherit; }
+  .is-race ~ .last-card p { white-space: nowrap; line-height: inherit; }
+  .is-race ~ .last-card p:not(.last-hint) { display: block; }
 }
 /* Two strings side by side on a narrow screen. */
 @container round (max-height: 25.75rem) and (max-width: 37.5rem) {

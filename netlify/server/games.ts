@@ -1,5 +1,6 @@
 import { brush } from '../../shared/games/brush.ts';
 import { flashcards } from '../../shared/games/flashcards.ts';
+import { numbers } from '../../shared/games/numbers.ts';
 import type { GameId, Rules } from '../../shared/games/types.ts';
 import { wordRules } from '../../shared/games/words.ts';
 import { addPack, type Pack } from '../../shared/ink.ts';
@@ -13,7 +14,7 @@ import n5 from '../../shared/strokes/n5.json' with { type: 'json' };
 for (const pack of [kana, n5, n4, n3, n2, n1]) addPack(pack as unknown as Pack);
 
 /** The games rooms can run. */
-const games: Record<GameId, Rules> = { flashcards, brush, words: wordRules as unknown as Rules };
+const games: Record<GameId, Rules> = { flashcards, brush, words: wordRules as unknown as Rules, numbers: numbers as unknown as Rules };
 
 /** Looks up a game by an id from a message, which could be anything. */
 export const rulesOf = (id: unknown): Rules | undefined => (typeof id === 'string' && Object.hasOwn(games, id) ? games[id as GameId] : undefined);
