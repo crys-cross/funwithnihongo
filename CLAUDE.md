@@ -1,6 +1,6 @@
 # Fun with Nihongo
 
-A three.js site of games for learning Japanese, hosted on Netlify.
+A three.js site of games for learning Japanese, hosted on Netlify, with its race server on Render.
 
 ## Read first
 - **`ARCHITECTURE.md`** for how the system is built: stack, data, run and check commands. It's the source of truth for behavior.
@@ -16,7 +16,7 @@ Keep each file to its job. How to work goes here, how it looks goes in `DESIGN.m
 |---|---|
 | `ARCHITECTURE.md`, `DESIGN.md` | Sources of truth, above |
 | `HANDOFF.md`, `CHANGELOG.md` | Current state, and what each version did |
-| `src/`, `shared/`, `netlify/server/`, `scripts/` | The app. `ARCHITECTURE.md` says what each holds. |
+| `src/`, `shared/`, `server/`, `scripts/` | The app. `ARCHITECTURE.md` says what each holds. |
 | `scripts/paint/`, `src/scene/paint/` | The painter, and the scenery it makes. Run `npm run paint` instead of editing the images. |
 | `brand_assets/` | Original logos, photos and brand files. Empty for now. |
 | `screenshot.mjs` | Captures pages for visual checks |

@@ -2,6 +2,12 @@
 
 Newest first. Each entry is headed `## X.Y.Z (YYYY-MM-DD): Title`
 
+## 0.7.1 (2026-12-27): Races from anywhere
+
+- The race server moves to Render's free plan, and the site stays on Netlify. Races need the server's address in `netlify.toml` before they work on the live site.
+- If the server is asleep, the wait says so, and the game keeps trying for up to 3 minutes. Opening the site starts waking it early.
+- If the server can't be reached, the message no longer blames only your internet connection.
+
 ## 0.7.0 (2026-12-27): Race at the next stall
 
 - "Race again" lists all four games, with the current one lit up. Pick the same one to start at once, or another to check its settings first. Both players move to that stall without a new link.

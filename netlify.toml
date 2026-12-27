@@ -4,6 +4,8 @@
 
 [build.environment]
   NODE_VERSION = "24"
+  # The race server's address on Render, such as "https://example.onrender.com". Races can't connect on the live site until it's set.
+  VITE_RACE_SERVER = ""
 
 # No catch-all rewrite: it would swallow /api. Join links are /?join=CODE&game=ID, so none is needed.
 

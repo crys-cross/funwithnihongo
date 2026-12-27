@@ -34,10 +34,16 @@ npm run paint -- --only=houses     # one image
 ```
 
 ## Put it online
-`netlify.toml` holds the settings. Coop uses Netlify Server, which needs a credit-based Netlify plan. Publishing ends any race in progress.
+The site goes on Netlify and the race server on Render, both on free plans and both from `main`.
+
+1. In Render, choose **New > Blueprint** and pick this repository. `render.yaml` holds the settings.
+2. Put the address Render gives you in `VITE_RACE_SERVER` in `netlify.toml`, and push.
+3. If the site's address changes, update `SITE_HOSTS` in `render.yaml`. Other sites are refused.
+
+The race server sleeps when nobody is racing, so the first race can take about a minute to start. Publishing a server change ends any race in progress.
 
 ## Add a game
-1. Write its rules in `shared/games/<id>.ts`, and add them to `netlify/server/games.ts`.
+1. Write its rules in `shared/games/<id>.ts`, and add them to `server/games.ts`.
 2. Build its card, input and settings in `src/games/<id>/`. `src/round/kit.ts` lists what a game supplies.
 3. Give it a cat in `src/scene/cat.ts` and `src/scene/keepers.ts`.
 4. Replace a closed stall in `src/games/registry.ts` with an open one.

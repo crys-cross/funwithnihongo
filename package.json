@@ -1,16 +1,17 @@
 {
   "name": "funwithnihongo",
   "private": true,
-  "version": "0.7.0",
+  "version": "0.7.1",
   "type": "module",
   "engines": {
     "node": ">=22.18"
   },
   "scripts": {
-    "dev": "node --watch-path=netlify --watch-path=shared scripts/serve.ts dev",
-    "check": "tsc --noEmit && oxlint --deny-warnings src shared scripts netlify",
+    "dev": "node --watch-path=server --watch-path=shared scripts/serve.ts dev",
+    "check": "tsc --noEmit && oxlint --deny-warnings src shared scripts server",
     "test": "vitest run",
     "start": "node scripts/serve.ts preview",
+    "server": "node server/start.ts",
     "build": "tsc --noEmit && vite build",
     "kanji": "node scripts/kanji.ts",
     "strokes": "node scripts/strokes.ts",
@@ -21,7 +22,6 @@
     "@fontsource/dotgothic16": "^6.0.0",
     "@fontsource/klee-one": "^6.0.0",
     "@fontsource/zen-kaku-gothic-new": "^5.3.2",
-    "@netlify/server": "^0.2.4",
     "@react-three/fiber": "^9.8.2",
     "qrcode": "^1.5.4",
     "react": "^19.3.1",

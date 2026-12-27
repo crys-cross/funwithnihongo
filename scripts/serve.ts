@@ -3,7 +3,7 @@
 //   node scripts/serve.ts preview   the built site from dist/
 import { networkInterfaces } from 'node:os';
 import { type Connect, createServer, type Plugin, preview } from 'vite';
-import coop from '../netlify/server/index.ts';
+import coop from '../server/index.ts';
 import { wifiAddress as addressOn } from './wifiAddress.ts';
 
 const COOP_PORT = 8787;

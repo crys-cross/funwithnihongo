@@ -1,0 +1,27 @@
+# The race server, on Render's free plan. The site itself is on Netlify: see netlify.toml.
+services:
+  - type: web
+    name: funwithnihongo
+    runtime: node
+    plan: free
+    region: virginia # Can't be changed later.
+    buildCommand: npm ci --omit=dev
+    startCommand: npm run server
+    healthCheckPath: /api/health
+    autoDeployTrigger: commit
+    # A deploy ends any race in progress, so changes to the site alone don't cause one.
+    buildFilter:
+      paths:
+        - server/**
+        - shared/**
+        - package.json
+        - package-lock.json
+        - render.yaml
+      ignoredPaths:
+        - "**/*.test.ts"
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      # Only pages from these sites may race. Host names only, with commas between.
+      - key: SITE_HOSTS
+        value: funwithnihongo.netlify.app

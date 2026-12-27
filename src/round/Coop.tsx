@@ -1,5 +1,5 @@
 import QRCode from 'qrcode';
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { BaseSettings, GameId } from '../../shared/games/types.ts';
 import { type RoomState, winner } from '../../shared/protocol.ts';
 import { cue } from '../scene/cues.ts';
@@ -13,6 +13,7 @@ import { fortuneFor } from './fortune.ts';
 import { GuestLeave } from './GuestLeave.tsx';
 import { KitContext } from './kit.ts';
 import { finale } from './layout.ts';
+import { canSleep } from './raceServer.ts';
 import { RematchDialog } from './RematchDialog.tsx';
 import { LastCard, Results } from './Results.tsx';
 import { RoomClient, type RoomView } from './roomClient.ts';
@@ -44,8 +45,11 @@ const endings: Record<NonNullable<RoomView['ended']>, { title: string; text: str
   left: { title: 'The other player left', text: 'The room closed when they went. Start a new one to play again.' },
   moved: { title: 'You’re playing in another tab', text: 'This seat was opened somewhere else. Carry on there.' },
   invalid: { title: 'Those settings didn’t work', text: 'Start a new room and choose them again.' },
-  unreachable: { title: 'Can’t reach the game', text: 'Check your internet connection, then start a new room.' },
+  unreachable: { title: 'Can’t reach the game', text: 'The race server isn’t answering. Check your internet connection, or try again in a few minutes.' },
 };
+
+/** A server that's awake answers well within this. */
+const SLOW_MS = 4000;
 
 const onLocalhost = ['localhost', '127.0.0.1'].includes(location.hostname);
 
@@ -108,6 +112,17 @@ function Lobby({ room, onSettings, onLeave }: { room: RoomState; /** Missing unt
       </div>
     </dialog>
   );
+}
+
+/** Before the room arrives. A long wait on the live site means its server was asleep. */
+function Connecting({ text, children }: { text: string; children: ReactNode }) {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!canSleep()) return;
+    const timer = setTimeout(() => setSlow(true), SLOW_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  return <Waiting text={slow ? 'Waking up the race server. This can take about a minute.' : text}>{children}</Waiting>;
 }
 
 /** One room, from joining it to leaving. Its connection stays open when the race moves to another game. */
@@ -200,12 +215,10 @@ export function Coop({ goal, game: first, onStall, onNewRoom, onExit }: Props) {
   if (!room || seat === null || !mine) {
     return (
       <main className="round">
-        <div className="connecting" role="status">
-          <span className="lantern-pulse" aria-hidden="true" />
-          <p>{goal.t === 'create' ? 'Setting up your room…' : 'Joining the race…'}</p>
+        <Connecting text={goal.t === 'create' ? 'Setting up your room…' : 'Joining the race…'}>
           {/* The seat can be ours before the room arrives, and then the other player needs to hear about it. */}
           <button className="plain-button" onClick={seat === null ? onExit : exit}>Cancel</button>
-        </div>
+        </Connecting>
       </main>
     );
   }

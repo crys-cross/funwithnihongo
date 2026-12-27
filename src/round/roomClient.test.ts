@@ -1,10 +1,11 @@
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { reveal } from '../../shared/answers.ts';
 import { defaultSettings } from '../../shared/deck.ts';
 import { flashcards } from '../../shared/games/flashcards.ts';
 import { wordRules } from '../../shared/games/words.ts';
-import { Rooms, type Connection } from '../../netlify/server/rooms.ts';
+import { Rooms, type Connection } from '../../server/rooms.ts';
 import { COUNTDOWN_MS } from '../../shared/round.ts';
+import { roomAddress } from './raceServer.ts';
 import { RoomClient } from './roomClient.ts';
 
 // The real client and the real rooms, joined by a pretend network with a delay.
@@ -430,4 +431,36 @@ test('after a switch, the first invitation in a new tab waits for the seat of a 
   rooms.disconnect(second.connection);
   wait(5000);
   expect(back.view).toMatchObject({ seat: 1, room: { game: 'words' } });
+});
+
+describe('when the server never answers', () => {
+  /** How long a new player waits before being told, in seconds. */
+  const patience = () => {
+    vi.stubGlobal('WebSocket', class { static OPEN = 1; readyState = 0; onclose?: () => void; constructor() { setTimeout(() => this.onclose?.(), DELAY); } close() {} });
+    const client = enter({ t: 'create', settings });
+    client.open();
+    let seconds = 0;
+    while (!client.view.ended && seconds < 600) { wait(1000); seconds++; }
+    expect(client.view.ended).toBe('unreachable');
+    return seconds;
+  };
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  test('a server on this computer gets a minute', () => {
+    vi.stubEnv('VITE_RACE_SERVER', '');
+    expect(patience()).toBeLessThan(70);
+  });
+
+  test('the live server gets three, because it may be asleep', () => {
+    vi.stubEnv('VITE_RACE_SERVER', 'https://races.example');
+    expect(patience()).toBeGreaterThan(175);
+  });
+});
+
+test('races connect to the live server when there is one, and to this computer when not', () => {
+  vi.stubEnv('VITE_RACE_SERVER', '');
+  expect(roomAddress()).toBe('ws://test/api/room');
+  vi.stubEnv('VITE_RACE_SERVER', 'https://races.example');
+  expect(roomAddress()).toBe('wss://races.example/api/room');
+  vi.unstubAllEnvs();
 });

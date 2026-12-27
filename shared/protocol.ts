@@ -60,6 +60,8 @@ export type ServerMessage =
   | { t: 'pong'; at: number; now: number };
 
 export const ROOM_PATH = '/api/room';
+/** Says the server is up. */
+export const HEALTH_PATH = '/api/health';
 export const CODE_PATTERN = /^[A-HJ-NP-Z2-9]{8}$/;
 /** Answers already on their way when a round ends still count. */
 export const GRACE_MS = 500;

@@ -1,14 +1,14 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { reveal } from '../../shared/answers.ts';
-import { defaultSettings, type Settings } from '../../shared/deck.ts';
-import { brush } from '../../shared/games/brush.ts';
-import type { GameId } from '../../shared/games/types.ts';
-import { numbers, readingOf, valueOf } from '../../shared/games/numbers.ts';
-import { wordRules } from '../../shared/games/words.ts';
-import { encode, strokesOf } from '../../shared/ink.ts';
-import { type ClientMessage, GRACE_MS, type RoomState, type ServerMessage, winner } from '../../shared/protocol.ts';
-import { COUNTDOWN_MS } from '../../shared/round.ts';
-import { readCard } from '../../shared/words/words.ts';
+import { reveal } from '../shared/answers.ts';
+import { defaultSettings, type Settings } from '../shared/deck.ts';
+import { brush } from '../shared/games/brush.ts';
+import type { GameId } from '../shared/games/types.ts';
+import { numbers, readingOf, valueOf } from '../shared/games/numbers.ts';
+import { wordRules } from '../shared/games/words.ts';
+import { encode, strokesOf } from '../shared/ink.ts';
+import { type ClientMessage, GRACE_MS, type RoomState, type ServerMessage, winner } from '../shared/protocol.ts';
+import { COUNTDOWN_MS } from '../shared/round.ts';
+import { readCard } from '../shared/words/words.ts';
 import { AWAY_MS, IDLE_MS, MAX_ROOMS, Rooms } from './rooms.ts';
 
 const settings: Settings = { ...defaultSettings, seconds: 45, hiragana: { on: true, count: 5, basic: true } };

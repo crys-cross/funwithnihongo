@@ -1,11 +1,12 @@
 import './round.css';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type { BaseSettings, GameId } from '../../shared/games/types.ts';
 import { useVisibleArea } from '../ui/useVisibleArea.ts';
 import { Coop, type CoopGoal } from './Coop.tsx';
 import { KitContext } from './kit.ts';
 import { Modes } from './Modes.tsx';
+import { wakeRaceServer } from './raceServer.ts';
 import { loadSettings, saveSettings } from './settings.ts';
 import { SettingsDialog } from './SettingsDialog.tsx';
 import { Solo } from './Solo.tsx';
@@ -25,6 +26,8 @@ type Screen = { at: 'modes' } | { at: 'solo'; settings: BaseSettings; id: number
 /** A stall's game, from choosing solo or coop to its last result. A race can move it to another stall without closing it. */
 export default function Game({ id: game, joinCode, onStall, onExit }: Props) {
   useVisibleArea();
+  // It may have fallen asleep again since the site opened.
+  useEffect(wakeRaceServer, []);
   const [screen, setScreen] = useState<Screen>(joinCode ? { at: 'coop', goal: { t: 'join', code: joinCode }, id: 0 } : { at: 'modes' });
   const [choosing, setChoosing] = useState<'solo' | 'coop' | null>(null);
   const { kit, failed, retry } = useGameKit(game);

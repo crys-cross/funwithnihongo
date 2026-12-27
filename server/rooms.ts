@@ -1,7 +1,7 @@
 import { randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
-import type { BaseSettings, GameId, Rules } from '../../shared/games/types.ts';
-import { type ClientMessage, CODE_PATTERN, type EndReason, GRACE_MS, type RoomState, type SeatNumber, type ServerMessage } from '../../shared/protocol.ts';
-import { type Action, advance, COUNTDOWN_MS, type Progress, start } from '../../shared/round.ts';
+import type { BaseSettings, GameId, Rules } from '../shared/games/types.ts';
+import { type ClientMessage, CODE_PATTERN, type EndReason, GRACE_MS, type RoomState, type SeatNumber, type ServerMessage } from '../shared/protocol.ts';
+import { type Action, advance, COUNTDOWN_MS, type Progress, start } from '../shared/round.ts';
 import { rulesOf } from './games.ts';
 
 /** One player's connection. The room decides when it closes. */

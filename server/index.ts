@@ -1,7 +1,6 @@
 import { createServer } from 'node:http';
-import { type Config, onShutdown } from '@netlify/server';
 import { WebSocket, WebSocketServer } from 'ws';
-import { ROOM_PATH } from '../../shared/protocol.ts';
+import { HEALTH_PATH, ROOM_PATH } from '../shared/protocol.ts';
 import { type Connection, Rooms } from './rooms.ts';
 
 const MAX_SOCKETS = 180;
@@ -12,14 +11,19 @@ const PICK_ROOM_MS = 10_000;
 const rooms = new Rooms();
 const sockets = new WebSocketServer({ noServer: true, maxPayload: 4096 });
 
-const server = createServer((_request, response) => {
+const server = createServer((request, response) => {
+  // The host asks this to see if a deploy worked, and the site asks it to wake a sleeping server.
+  if (request.url?.split('?')[0] === HEALTH_PATH) {
+    response.writeHead(200, { 'content-type': 'text/plain', 'cache-control': 'no-store' });
+    response.end('ok');
+    return;
+  }
   response.writeHead(404, { 'content-type': 'text/plain' });
   response.end('Not found');
 });
 
-/** The site's own addresses, as Netlify sets them. Covers a proxy that changes the Host header. */
-const siteHosts = [process.env.URL, process.env.DEPLOY_PRIME_URL, process.env.DEPLOY_URL]
-  .flatMap((url) => (url && URL.canParse(url) ? [new URL(url).host] : []));
+/** Where the live site is, when it isn't served from this server's own address. Host names with commas between, set in render.yaml. */
+const siteHosts = (process.env.SITE_HOSTS ?? '').split(',').map((host) => host.trim()).filter(Boolean);
 
 /** Browsers always say which site a socket was opened from. Only this site's pages may play. */
 function sameSite(origin: string | undefined, hosts: (string | string[] | undefined)[]) {
@@ -75,12 +79,9 @@ function accept(socket: WebSocket) {
   socket.on('close', () => { clearInterval(heartbeat); clearTimeout(undecided); rooms.disconnect(connection); });
 }
 
-onShutdown(() => { for (const socket of sockets.clients) socket.close(1012, 'Server restarting'); });
-
-export const config: Config = {
-  path: '/api/*',
-  // Rooms live in this process's memory, so there must only ever be one.
-  scale: { max: 1 },
-};
+/** Tells every player's browser that the server is going, so it reconnects straight away. */
+export function hangUp() {
+  for (const socket of sockets.clients) socket.close(1012, 'Server restarting');
+}
 
 export default server;

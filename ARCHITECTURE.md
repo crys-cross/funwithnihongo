@@ -3,7 +3,7 @@
 ## Stack
 - Client: Vite, TypeScript, React, and three.js through React Three Fiber.
 - Coop server: one Node process using `ws`. No database, no accounts.
-- Hosting: Netlify. Static files come from the CDN, and coop runs on Netlify Server (needs a credit-based plan and Node 24 at build).
+- Hosting: the site is static files on Netlify (`netlify.toml`), and the coop server runs on Render's free plan (`render.yaml`). Both deploy from `main`.
 
 ## Layout
 | Path | What it is |
@@ -15,7 +15,7 @@
 | `shared/` | Decks, scoring and message types, used by client and server |
 | `shared/games/<id>.ts` | One game's rules: settings check, deck and answer check |
 | `shared/strokes/`, `shared/words/` | Stroke data for handwriting, and the word lists |
-| `netlify/server/` | Coop rooms and the server entry file |
+| `server/` | Coop rooms and the server. `start.ts` runs it by itself on Render. |
 | `scripts/paint/`, `scripts/chrome.ts` | The painter, and how it runs Chrome |
 | `scripts/` | `serve.ts` runs the site and coop on this computer; `kanji.ts` builds the kanji list; `strokes.ts` builds the stroke data; `wifiAddress.ts` picks the address phones should use; `allow-wifi.ps1` lets phones on the local network reach WSL |
 | `src/scene/` | The 3D street. Games talk to it only through `cues.ts`. |
@@ -96,11 +96,14 @@ Animation is a player setting in `src/ui/useMotion.ts`, on by default and saved 
 - `src/round/roomClient.ts` is the client side: it reconnects, shows answers early, and resends what the server missed. After connecting, it waits for the room before sending anything, then sends at most 8 actions a second. If the server is silent for 8 seconds after a ping, it reconnects.
 - Seat tokens are private. A dropped player resumes with theirs, and the round doesn't pause. A round without a time limit ends if a player stays away for a minute.
 - Answers already on their way when the round ends get a half-second allowance. Nothing can extend it.
-- Rooms live in memory: lobby 10 minutes, results 5 minutes, and 10 minutes without activity in play. Expired rooms close their sockets, because an open socket keeps the server running and uses credits.
+- Rooms live in memory: lobby 10 minutes, results 5 minutes, and 10 minutes without activity in play. Expired rooms close their sockets, because an open socket keeps the server from sleeping.
 - Leaving closes the room for both players. A player who is offline when they leave keeps trying to say so for about 30 seconds.
 - A guest picks their own seat token when joining, so trying again after a dropped connection finds the same seat.
-- Only pages from the same site can connect. Messages are limited to 4 KB and 20 a second, and there can be 180 connections and 90 rooms.
-- A deploy or instance replacement ends open rooms. The client says so and offers a new one.
+- Only pages from the server's own address, or from a host in `SITE_HOSTS` (`render.yaml`), can connect. Messages are limited to 4 KB and 20 a second, and there can be 180 connections and 90 rooms.
+- A deploy or restart ends open rooms. The client says so and offers a new one. Render only redeploys when the server, shared code or packages change.
+- `VITE_RACE_SERVER` in `netlify.toml` tells the live site where the server is. Local builds don't set it, so they use the computer serving the page. `src/round/raceServer.ts` handles both.
+- Render's free server sleeps after 15 idle minutes and takes about a minute to wake. The site wakes it when it opens and when a stall opens. A first connection keeps trying for 3 minutes, and says the server is waking after 4 seconds. Reconnecting gives up after 1 minute.
+- There must only ever be one server process, because rooms live in its memory.
 - The server never sends a player's typed text, drawings or readings to the other player.
 - Join links are `/?join=CODE&game=ID`, so player 2 opens the right stall and no rewrite rules are needed. On `localhost`, the link uses the computer's Wi-Fi address, which `scripts/serve.ts` provides at `/wifi-address`. The live site never asks for it.
 
@@ -111,7 +114,8 @@ Animation is a player setting in `src/ui/useMotion.ts`, on by default and saved 
 | `npm run check` | Types and lint |
 | `npm test` | Unit and room tests |
 | `npm run build` | Production client in `dist/` |
-| `npm start` | Serves `dist/` and coop from this computer, for same-Wi-Fi play without Netlify. Stop `npm run dev` first: both use the same race port. |
+| `npm start` | Serves `dist/` and coop from this computer, for same-Wi-Fi play without the internet. Stop `npm run dev` first: both use the same race port. |
+| `npm run server` | Only the coop server, as Render runs it |
 | `npm run kanji` | Regenerates `shared/kanji.json` |
 | `npm run strokes` | Regenerates `shared/strokes/` |
 | `npm run paint` | Repaints the scenery in `src/scene/paint/`. Needs Chrome. `-- --only=houses` repaints one image. |

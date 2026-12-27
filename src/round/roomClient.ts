@@ -1,6 +1,7 @@
 import type { BaseSettings, GameId, Rules } from '../../shared/games/types.ts';
-import { type ClientMessage, type EndReason, ROOM_PATH, type RoomState, type SeatNumber, type ServerMessage } from '../../shared/protocol.ts';
+import { type ClientMessage, type EndReason, type RoomState, type SeatNumber, type ServerMessage } from '../../shared/protocol.ts';
 import { type Action, advance, type Progress } from '../../shared/round.ts';
+import { canSleep, roomAddress } from './raceServer.ts';
 
 export type RoomView = {
   status: 'connecting' | 'open' | 'retrying';
@@ -23,13 +24,14 @@ type Racing = { id: GameId; rules: Pick<Rules, 'isCorrect'> };
 const KEY = 'yomise-seat';
 const RETRY_MS = [0, 500, 1000, 2000, 3000];
 const GIVE_UP_MS = 60_000;
-const CONNECT_MS = 25_000; // Longer than a sleeping server takes to wake.
+/** For the first connection, when the server may have to wake up. */
+const WAKE_MS = 180_000;
+const CONNECT_MS = 25_000;
 /** With no reply to a ping for this long, the connection is dead, whatever the browser says. */
 const SILENT_MS = 8000;
 /** Actions sent in one second. The server hangs up at 20 messages, and there may be a pile to catch up on. */
 const BURST = 8;
 
-const address = () => `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${ROOM_PATH}`;
 const newToken = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('');
 
 const read = (storage: () => Storage): Kept | null => {
@@ -50,7 +52,7 @@ const device = () => localStorage;
 
 /** Leaves a room after the connection has dropped, so the other player isn't left waiting. */
 function sayGoodbye({ code, token }: Kept, tries = 10) {
-  const socket = new WebSocket(address());
+  const socket = new WebSocket(roomAddress());
   let told = false;
   socket.onopen = () => {
     for (const message of [{ t: 'resume', code, token, takeover: true }, { t: 'leave' }] satisfies ClientMessage[]) socket.send(JSON.stringify(message));
@@ -197,7 +199,7 @@ export class RoomClient {
 
   private connect() {
     if (this.closed || this.socket) return;
-    const socket = new WebSocket(address());
+    const socket = new WebSocket(roomAddress());
     this.socket = socket;
     this.live = false;
     this.sent.clear();
@@ -238,7 +240,8 @@ export class RoomClient {
   private retry() {
     if (this.closed || this.view.ended) return;
     this.lostAt ??= Date.now();
-    if (Date.now() - this.lostAt > GIVE_UP_MS) return this.update({ ended: 'unreachable' });
+    const patience = !this.view.room && canSleep() ? WAKE_MS : GIVE_UP_MS;
+    if (Date.now() - this.lostAt > patience) return this.update({ ended: 'unreachable' });
     this.update({ status: this.view.room ? 'retrying' : 'connecting' });
     this.later(() => this.connect(), RETRY_MS[Math.min(this.attempt++, RETRY_MS.length - 1)]!);
   }
