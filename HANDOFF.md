@@ -1,11 +1,11 @@
 # Handoff
 
 ## Current state: 0.7.1 (2026-12-27)
-**Outcome:** the site and the race server are ready to publish separately, on Netlify and Render. Not published yet, and not tested on Render. The owner pushes to `main`.
+**Outcome:** the site is live at `funwithnihongo.netlify.app`, and its race server at `funwithnihongo.onrender.com`. The owner pushes to `main`.
 
 - The Netlify build failed because Netlify Server needs a credit-based plan. The server moved to `server/`, so Netlify no longer finds one.
 - Tested on this computer with the site and server on different addresses: a race asked for while the server was off opened by itself once it started, and two browsers raced.
-- `VITE_RACE_SERVER` in `netlify.toml` is still empty. Until it's set, races on the live site say the server isn't answering.
+- The live server answers, accepts the live site and refuses others. A race on the live site is still to be tried: it needs the push that sets `VITE_RACE_SERVER`.
 
 From 0.7.0:
 - After a race, player 1 can pick any of the four games, and both players move to that stall in the same room. Player 2 is asked to stay, and can't leave for 3 seconds.
@@ -23,18 +23,17 @@ From 0.7.0:
 | Desktop: street / walking / round | 150 / 167 / 117 | 200 / 250 / 133 |
 
 ## Next steps
-1. Owner: push `main`, then in Render choose New > Blueprint and pick this repository.
+1. Owner: push `main`, so the live site knows the race server's address.
 2. Owner: on two phones, finish a race and pick a different game. Check that the "?" button is easy to reach and never pressed by accident.
 3. Owner: on a phone, check that romaji turns into hiragana smoothly in Lucky Numbers, and that kanji mode opens the number keypad.
 4. Owner: try Brushwork with a real finger. If it's too strict or too loose, change `LIMIT` in `shared/ink.ts`.
 5. Owner: check that the phone keyboard opens when a Crayon Words round starts.
 6. Owner: look through the picture sheets in `temporary screenshots/0.4.0/` and pick any to redraw.
-7. Put the address Render gives in `VITE_RACE_SERVER` in `netlify.toml`, and push again.
-8. Then open the live site on two phones and race each game. Time the first race after 15 idle minutes. If coop won't connect, the server's log in Render says which address was refused.
-9. Still to try on real phones: a full two-player race, Japanese keyboards, and a small phone (320 to 375px wide).
-10. A possible 0.7.2: fix the lost race settings change under open issues.
-11. A fresh-session design critique, as `CLAUDE.md` suggests for big changes.
-12. More games: open the last stall in `src/games/registry.ts`.
+7. After that push, open the live site on two phones and race each game. Time the first race after 15 idle minutes. If coop won't connect, the server's log in Render says which address was refused.
+8. Still to try on real phones: a full two-player race, Japanese keyboards, and a small phone (320 to 375px wide).
+9. A possible 0.7.2: fix the lost race settings change under open issues.
+10. A fresh-session design critique, as `CLAUDE.md` suggests for big changes.
+11. More games: open the last stall in `src/games/registry.ts`.
 
 ## Open issues
 - If one player's device can't load the new game after a switch, both wait until it loads, someone leaves, or the room closes after 10 minutes.
