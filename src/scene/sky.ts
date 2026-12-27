@@ -35,10 +35,12 @@ export function skyPoint(view: Vector2, depth: number, aspect: number, camera: V
 export function moonFor(aspect: number) {
   const wide = MathUtils.clamp((aspect - 0.46) / 0.74, 0, 1);
   const half = halfView(aspect);
+  // Always clear of the side, however narrow the screen is.
+  const radius = Math.min(MathUtils.lerp(0.055, 0.088, wide), half.x * 0.36);
   return new Vector3(
-    MathUtils.lerp(0.6, 0.74, wide) * half.x,
+    Math.min(MathUtils.lerp(0.6, 0.74, wide) * half.x, half.x * 0.95 - radius),
     MathUtils.lerp(0.6, 0.34, wide) * half.y,
-    MathUtils.lerp(0.055, 0.088, wide),
+    radius,
   );
 }
 

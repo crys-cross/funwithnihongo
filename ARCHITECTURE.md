@@ -16,14 +16,24 @@
 | `shared/games/<id>.ts` | One game's rules: settings check, deck and answer check |
 | `shared/strokes/`, `shared/words/` | Stroke data for handwriting, and the word lists |
 | `netlify/server/` | Coop rooms and the server entry file |
+| `scripts/paint/`, `scripts/chrome.ts` | The painter, and how it runs Chrome |
 | `scripts/` | `serve.ts` runs the site and coop on this computer; `kanji.ts` builds the kanji list; `strokes.ts` builds the stroke data; `wifiAddress.ts` picks the address phones should use; `allow-wifi.ps1` lets phones on the local network reach WSL |
 | `src/scene/` | The 3D street. Games talk to it only through `cues.ts`. |
+| `src/scene/paint/` | The painted scenery, for desktop and phones. Made by `npm run paint`, never by hand. |
 | `src/instruments.ts` | Drums, bell, strings and flute, generated in the browser. No audio files. |
 | `src/sound.ts` | Sound effects, the mute and music settings, and `setMood`, which tells the music where the player is |
 | `src/music.ts` | Festival music, played live from written patterns |
 
 ## Rendering
-One 3D canvas sits behind everything. Menus, card characters and the answer box are HTML over it, so they stay sharp and accessible. If WebGL fails, the menus and games still work. The scene is procedural: no model files. The sky, paving, cloth, lanterns, embers and fireworks are shaders.
+One 3D canvas sits behind everything. Menus, card characters and the answer box are HTML over it, so they stay sharp and accessible. If WebGL fails, the menus and games still work. The sky, cloth, lanterns, embers and fireworks are shaders.
+
+Scenery is painted ahead of time. `npm run paint` renders it with our own code in Chrome and saves it as WebP layers, which are checked in, so Netlify never runs it. Anything that moves is drawn live on top. Phones load smaller layers. If a layer fails to load, plain colors show and the games still work.
+
+`src/scene/paintSpec.ts` says what each layer holds, its size and where it stands. The painter and the site both read it. `painted.ts` is the material they share. Signs, roof colors and goods are drawn live over one shared stall picture, so a new game needs no repainting.
+
+`paintQueue.ts` loads one layer at a time, nearest first, and only the clouds during a game. A layer that fails or takes over 30 seconds is skipped, and tried again when the player is next back on the street. After the browser takes back graphics memory, everything loads again. Tests hold the images to 3 MB on desktop and 1.5 MB on phones.
+
+The street isn't drawn while a game is open. `framing.ts` says where the camera stands on each shape of screen.
 
 `src/scene/sky.ts` maps between page pixels and the sky, so a game can say where on the page something should happen. `src/round/openSky.ts` uses the real position of the card and text to pick places they don't cover. The canvas shrinks to the space above a phone keyboard.
 
@@ -43,7 +53,7 @@ Parts of the scene that come and go, such as fireworks and embers, free their GP
 
 A round's layout follows the height of `.round`, which is a CSS size container, not the height of the screen. That's how it knows a phone keyboard is open.
 
-Firework light on the mist builds up and fades slowly, and stays dim, so quick answers can't make the screen flash.
+Firework light on the clouds builds up and fades slowly, and stays dim, so quick answers can't make the screen flash.
 
 Animation is a player setting in `src/ui/useMotion.ts`, on by default and saved on the device. It doesn't follow `prefers-reduced-motion`. When it's off, the scene draws only when something changes, and `base.css` stills the menus through `data-motion` on the page. The keeper changes pose without moving, and passers-by stand still.
 
@@ -100,3 +110,4 @@ Animation is a player setting in `src/ui/useMotion.ts`, on by default and saved 
 | `npm start` | Serves `dist/` and coop from this computer, for same-Wi-Fi play without Netlify. Stop `npm run dev` first: both use the same race port. |
 | `npm run kanji` | Regenerates `shared/kanji.json` |
 | `npm run strokes` | Regenerates `shared/strokes/` |
+| `npm run paint` | Repaints the scenery in `src/scene/paint/`. Needs Chrome. `-- --only=houses` repaints one image. |

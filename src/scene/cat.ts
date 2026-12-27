@@ -1,5 +1,5 @@
 import {
-  BoxGeometry, type BufferGeometry, CanvasTexture, CatmullRomCurve3, type Color, CylinderGeometry, DoubleSide, Euler, Float32BufferAttribute, Group,
+  BackSide, BoxGeometry, type BufferGeometry, CanvasTexture, CatmullRomCurve3, type Color, CylinderGeometry, DoubleSide, Euler, Float32BufferAttribute, Group,
   LatheGeometry, MathUtils, Mesh, Path, ShaderMaterial, Shape, ShapeGeometry, SphereGeometry, SplineCurve, SRGBColorSpace, TubeGeometry, Vector2, Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -19,9 +19,9 @@ const common = /* glsl */ `
 const shared = { shade: { value: color.dusk }, lamp: { value: color.lamp } };
 
 type Cut = { value: number };
-const makeFur = (cut: Cut) => new ShaderMaterial({
+const makeFur = (cut: Cut, cheeks: Vector2) => new ShaderMaterial({
   side: DoubleSide,
-  uniforms: { ...shared, cut, ginger: { value: color.persimmon }, ink: { value: color.nightDeep } },
+  uniforms: { ...shared, cut, cheeks: { value: cheeks }, ginger: { value: color.persimmon }, ink: { value: color.nightDeep } },
   vertexShader: /* glsl */ `
     attribute vec3 tint; attribute float coat; varying vec3 vAt, vNormal2, vTint; varying float vCoat;
     void main() {
@@ -29,7 +29,7 @@ const makeFur = (cut: Cut) => new ShaderMaterial({
       gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
     }`,
   fragmentShader: /* glsl */ `
-    uniform vec3 ginger, ink; varying vec3 vAt, vNormal2, vTint; varying float vCoat;
+    uniform vec3 ginger, ink; uniform vec2 cheeks; varying vec3 vAt, vNormal2, vTint; varying float vCoat;
     ${common}
     vec3 patch_(vec3 c, vec4 at, vec3 tint) {
       float d = length(vAt - at.xyz) - at.w + sin(vAt.y * 21.0) * 0.008;
@@ -52,14 +52,26 @@ const makeFur = (cut: Cut) => new ShaderMaterial({
       else if (vCoat > 2.5) c = patch_(c, vec4(0.6, 0.74, 0.2, 0.32), ink);
       else if (vCoat > 1.5) { c = patch_(c, vec4(0.34, 0.27, 0.1, 0.34), ginger); c = patch_(c, vec4(-0.32, 0.3, 0.12, 0.31), ink); }
       else if (vCoat > 0.5) { c = patch_(c, vec4(0.42, 0.42, 0.05, 0.36), ginger); c = patch_(c, vec4(-0.36, 0.22, -0.16, 0.3), ink); }
+      // Rosy cheeks, on heads only.
+      if (vCoat > 0.0 && fract(vCoat) > 0.2) { vec2 p = (vec2(abs(vAt.x), vAt.y) - cheeks) / vec2(0.1, 0.07); c = mix(c, ginger, 0.42 * exp(-dot(p, p)) * step(0.0, vAt.z)); }
       gl_FragColor = vec4(lit(c, light(vNormal2)), 1.0);
       #include <colorspace_fragment>
     }`,
 });
+/** The ink line around everything: the same shape, a little bigger, seen from inside. */
+const LINE = 0.016;
+const makeInk = (cut: Cut) => new ShaderMaterial({
+  side: BackSide,
+  uniforms: { cut, ink: { value: mix(color.nightDeep, color.persimmon, 0.13) } },
+  vertexShader: /* glsl */ `
+    attribute float coat;
+    void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position + normal * (coat < 0.0 ? 0.0 : ${LINE.toFixed(3)}), 1.0); }`,
+  fragmentShader: 'uniform float cut; uniform vec3 ink; void main() { if (gl_FragCoord.y < cut) discard; gl_FragColor = vec4(ink, 1.0);\n#include <colorspace_fragment>\n}',
+});
 
 type Point = [x: number, y: number, z: number];
-/** What to paint over the plain color: calico patches, ink or tabby stripes. */
-const Coat = { plain: 0, body: 1, head: 2, tail: 3, inkEar: 4, inkTail: 5, tabbyHead: 6, tabbyBody: 7 };
+/** What to paint over the plain color: calico patches, ink or tabby stripes. Fine parts, like whiskers, get no ink line. */
+const Coat = { fine: -1, plain: 0, body: 1, head: 2, tail: 3, inkEar: 4, inkTail: 5, tabbyHead: 6, tabbyBody: 7 };
 
 const ball = (x: number, y: number, z: number, at: Point = [0, 0, 0], detail = 16) => new SphereGeometry(1, detail * 2, detail).scale(x, y, z).translate(...at);
 const tube = (points: Point[], radius: number, steps = 28) => new TubeGeometry(new CatmullRomCurve3(points.map((p) => new Vector3(...p))), steps, radius, 10);
@@ -70,6 +82,18 @@ function dye(geometry: BufferGeometry, tint: Color, coat = Coat.plain) {
   const { count } = geometry.attributes.position!;
   geometry.setAttribute('tint', new Float32BufferAttribute(Array.from({ length: count }, () => tint.toArray()).flat(), 3));
   geometry.setAttribute('coat', new Float32BufferAttribute(new Float32Array(count).fill(coat), 1));
+  return geometry;
+}
+/** The same, but fading from one color at the top to another at the bottom. */
+function shine(geometry: BufferGeometry, top: Color, bottom: Color) {
+  dye(geometry, top);
+  geometry.computeBoundingBox();
+  const { min, max } = geometry.boundingBox!;
+  const { position, tint } = geometry.attributes;
+  for (let i = 0; i < position!.count; i++) {
+    const { r, g, b } = mix(bottom, top, (position!.getY(i) - min.y) / (max.y - min.y));
+    tint!.setXYZ(i, r, g, b);
+  }
   return geometry;
 }
 type Piece = (...parts: BufferGeometry[]) => Mesh;
@@ -284,7 +308,7 @@ function finer(points: Vector3[]) {
 }
 
 /** A mask worn on the side of the head. The hole is cut where the ear really passes through. */
-function wear({ size, shell, outline: draw, paint, hole: pierced, extras }: Mask, HEAD: Head, cut: Cut, piece: Piece) {
+function wear({ size, shell, outline: draw, paint, hole: pierced, extras }: Mask, HEAD: Head, cut: Cut, piece: Piece, ink: ShaderMaterial) {
   const holder = new Group();
   holder.rotation.copy(new Euler(-0.6, 0.95, -0.35, 'YXZ'));
   const out = new Vector3(0, 0, 1).applyEuler(holder.rotation);
@@ -331,7 +355,12 @@ function wear({ size, shell, outline: draw, paint, hole: pierced, extras }: Mask
       }`,
   }));
   mesh.frustumCulled = false;
-  holder.add(mesh);
+  // A slightly larger copy behind it, for the ink line round its edge.
+  const rim = new Mesh(flat.clone(), new ShaderMaterial({ side: DoubleSide, uniforms: ink.uniforms, vertexShader: 'void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: ink.fragmentShader }));
+  rim.scale.set(1.055, 1.055, 1);
+  rim.position.z = -0.13;
+  rim.frustumCulled = false;
+  holder.add(mesh, rim);
   if (extras) holder.add(piece(...extras));
   return holder;
 }
@@ -442,7 +471,7 @@ const profiles: Record<GameId, () => Profile> = {
     paws: color.paper, muzzle: color.paper, eye: null, whisker: color.dusk,
     collar: { tint: color.persimmon, y: 0.72, wide: 0.27, bell: color.lamp },
     tail: { path: [[0, 0, 0], [0.4, -0.04, 0.08], [0.56, 0.18, 0.16], [0.46, 0.42, 0.18], [0.58, 0.62, 0.2]], radius: 0.075, tint: color.persimmon, coat: Coat.tail, tip: color.nightDeep, at: [0.2, 0.1, -0.28] },
-    mask: fox, strap: color.current,
+    mask: fox, strap: color.persimmon,
   }),
   /** Tall and slim, the color of thin ink, and dipped in the thick kind. */
   brush: () => ({
@@ -521,13 +550,21 @@ const profiles: Record<GameId, () => Profile> = {
 /** One stall's cat. They all move the same way. It only knows how to look, not why. */
 export function makeCat(id: GameId): Cat {
   const { paper, nightDeep, persimmon } = color;
+  const inkLine = mix(nightDeep, persimmon, 0.1);
   const it = profiles[id]();
   const cut: Cut = { value: -1 };
-  const fur = makeFur(cut);
-  const piece: Piece = (...parts) => {
+  const fur = makeFur(cut, new Vector2((0.3 * it.head.x) / 0.47, (-0.1 * it.head.y) / 0.385));
+  const ink = makeInk(cut);
+  const plainPiece: Piece = (...parts) => {
     const mesh = new Mesh(mergeGeometries(parts), fur);
     mesh.frustumCulled = false;
     return mesh;
+  };
+  const piece: Piece = (...parts) => {
+    const mesh = plainPiece(...parts);
+    const line = new Mesh(mesh.geometry, ink);
+    line.frustumCulled = false;
+    return mesh.add(line);
   };
   const group = new Group();
   const { collar, tail: t, head: h } = it;
@@ -590,31 +627,37 @@ export function makeCat(id: GameId): Cat {
       ];
     });
   const whiskers = [-1, 1].flatMap((s) => [0, 1].map((k) =>
-    dye(face(tube([[s * 0.2, -0.1 - k * 0.045, 0.33], [s * 0.4, -0.09 - k * 0.08, 0.3], [s * 0.56, -0.06 - k * 0.11, 0.22]], 0.0075, 10)), it.whisker)));
+    dye(face(tube([[s * 0.2, -0.1 - k * 0.045, 0.33], [s * 0.4, -0.09 - k * 0.08, 0.3], [s * 0.56, -0.06 - k * 0.11, 0.22]], 0.0085, 10)), it.whisker, Coat.fine)));
+  // A little smile under the nose.
+  const smile = [-1, 1].map((s) => dye(face(tube([[0, -0.1, 0.424], [s * 0.012, -0.128, 0.424], [s * 0.05, -0.142, 0.415], [s * 0.088, -0.122, 0.4]], 0.0075, 10)), inkLine, Coat.fine));
   head.add(piece(
-    dye(ball(h.x, h.y, h.z, [0, 0, 0], 32), h.tint, h.coat), ...ears, ...whiskers, ...(it.cheeks ?? []),
+    dye(ball(h.x, h.y, h.z, [0, 0, 0], 32), h.tint, h.coat + 0.25), ...ears, ...whiskers, ...smile, ...(it.cheeks ?? []),
     dye(face(ball(0.115, 0.075, 0.07, [-0.055, -0.12, 0.355])), it.muzzle), dye(face(ball(0.115, 0.075, 0.07, [0.055, -0.12, 0.355])), it.muzzle),
-    dye(face(ball(0.035, 0.025, 0.02, [0, -0.07, 0.425], 8)), persimmon),
+    dye(face(ball(0.035, 0.025, 0.02, [0, -0.07, 0.425], 8)), persimmon, Coat.fine),
     dye(face(tube([[0.2, 0.355, 0.16], [0, 0.345, 0.225], [-0.25, 0.27, 0.255], [-0.42, 0.13, 0.17], [-0.48, 0, -0.02]], 0.018)), it.strap),
   ));
-  const arc = (bend: number) => piece(...[-1, 1].map((s) => {
+  const arc = (bend: number) => plainPiece(...[-1, 1].map((s) => {
     const x = s * 0.175;
     return dye(face(tube([[x - 0.07, bend < 0 ? 0.03 : 0, 0.366 - (s < 0 ? 0.02 : 0)], [x, bend, 0.375], [x + 0.07, bend < 0 ? 0.03 : 0, 0.366 - (s > 0 ? 0.02 : 0)]], 0.016, 12)), nightDeep);
   }));
   const eyes: Record<Eyes, Mesh> = {
-    open: piece(...[-1, 1].flatMap((s) => {
-      const eye = Array.isArray(it.eye) ? it.eye[s < 0 ? 0 : 1]! : it.eye;
+    open: plainPiece(...[-1, 1].flatMap((s) => {
+      const eye = (Array.isArray(it.eye) ? it.eye[s < 0 ? 0 : 1]! : it.eye) ?? mix(color.lamp, persimmon, 0.45);
+      const on = (x: number, y: number, z: number, out: number, up = 0, side = 0) => face(ball(x, y, z, [0, 0, 0], 14).rotateY(s * 0.42).translate(s * 0.182 + side, up, out));
       return [
-      dye(face(new SphereGeometry(1, 28, 14).scale(eye ? 0.074 : 0.058, 0.078, 0.03).rotateY(s * 0.42).translate(s * 0.175, 0, 0.352)), eye ?? nightDeep),
-      ...(eye ? [dye(face(ball(0.032, 0.062, 0.02, [s * 0.17, 0, 0.374], 10)), nightDeep)] : []),
-      dye(face(ball(0.018, 0.022, 0.012, [s * 0.175 + 0.022, 0.032, 0.39], 8)), paper),
+        dye(on(0.092, 0.108, 0.03, 0.342), inkLine),
+        // The iris catches the light from below, like glass.
+        shine(on(0.076, 0.09, 0.024, 0.354, -0.006), mix(nightDeep, eye, 0.35), mix(eye, paper, 0.3)),
+        dye(on(0.04, 0.06, 0.02, 0.366, 0.006), inkLine),
+        dye(on(0.028, 0.032, 0.012, 0.386, 0.042, -0.022), paper),
+        dye(on(0.013, 0.015, 0.01, 0.382, -0.044, 0.03), paper),
       ];
     })),
     happy: arc(0.06),
     low: arc(-0.01),
   };
-  eyes.open.position.y = 0.03;
-  head.add(eyes.open, eyes.happy, eyes.low, wear(it.mask, h, cut, piece));
+  eyes.open.position.y = 0.02;
+  head.add(eyes.open, eyes.happy, eyes.low, wear(it.mask, h, cut, piece, ink));
   group.add(head);
 
   return {

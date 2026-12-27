@@ -25,6 +25,14 @@ npm run check && npm test && npm run build
 npm start        # the built site, at http://localhost:4173
 ```
 
+## Repaint the scenery
+The painted street is checked in, so you only need this after changing `scripts/paint/`. It needs Chrome.
+
+```bash
+npm run paint                      # everything, about a minute
+npm run paint -- --only=houses     # one image
+```
+
 ## Put it online
 `netlify.toml` holds the settings. Coop uses Netlify Server, which needs a credit-based Netlify plan. Publishing ends any race in progress.
 

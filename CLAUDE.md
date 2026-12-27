@@ -17,6 +17,7 @@ Keep each file to its job. How to work goes here, how it looks goes in `DESIGN.m
 | `ARCHITECTURE.md`, `DESIGN.md` | Sources of truth, above |
 | `HANDOFF.md`, `CHANGELOG.md` | Current state, and what each version did |
 | `src/`, `shared/`, `netlify/server/`, `scripts/` | The app. `ARCHITECTURE.md` says what each holds. |
+| `scripts/paint/`, `src/scene/paint/` | The painter, and the scenery it makes. Run `npm run paint` instead of editing the images. |
 | `brand_assets/` | Original logos, photos and brand files. Empty for now. |
 | `screenshot.mjs` | Captures pages for visual checks |
 | `IMPROVEDESIGN.md` | Why the design setup works this way, plus prompts to reuse. Reference only. |

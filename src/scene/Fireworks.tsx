@@ -34,7 +34,7 @@ const vertexShader = /* glsl */ `
       float shown = step(0.93, fract(speed * 91.7));
       vFade = shown * (1.0 - lag) * smoothstep(0.0, 0.15, t);
       vHeat = 0.8 - lag * 0.6;
-      size = 0.07 * (1.0 - 0.6 * lag);
+      size = 0.052 * (1.0 - 0.6 * lag);
     } else {
       float t = max(age - lag * streak, 0.0);
       float open = 1.0 - exp(-t * 3.0 * speed);
@@ -47,7 +47,7 @@ const vertexShader = /* glsl */ `
       vFade = smoothstep(0.0, 0.08, age) * smoothstep(0.0, 0.55, left) * mix(1.0, twinkle, smoothstep(0.45, 0.8, age / life));
       vFade *= (1.0 - lag) * (1.0 - lag);
       vHeat = exp(-age * 4.5) + 0.25 * (1.0 - lag) * step(lag, 0.01);
-      size = mix(0.03, 0.052, exp(-age * 3.0)) * (1.0 - 0.55 * lag);
+      size = mix(0.022, 0.04, exp(-age * 3.0)) * (1.0 - 0.55 * lag);
     }
     vInner = step(length(position), 0.7);
     vec4 view = viewMatrix * at;

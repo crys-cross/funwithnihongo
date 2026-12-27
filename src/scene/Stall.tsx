@@ -1,101 +1,90 @@
 import { useFrame } from '@react-three/fiber';
 import { useMemo, useRef } from 'react';
-import { BufferGeometry, type Color, DoubleSide, Float32BufferAttribute, type Mesh, type Points, ShaderMaterial } from 'three';
+import { BufferGeometry, type Color, DoubleSide, Float32BufferAttribute, type Mesh, PlaneGeometry, type Points, ShaderMaterial } from 'three';
 import { draw, pulls } from '../games/words/crayon.ts';
 import type { Game, OpenGame, Tease } from '../games/registry.ts';
 import { play } from '../sound.ts';
 import { Noren } from './Noren.tsx';
+import { painted } from './painted.ts';
+import { stallIslands, uvOf } from './paintSpec.ts';
+import { roofColors } from './roofs.ts';
+import { SPACING, stallX } from './street.ts';
 import { color, css, mix } from './theme.ts';
 import { useCanvasTexture } from './useCanvasTexture.ts';
+import { useDispose } from './useDispose.ts';
 import { windHere } from './wind.ts';
 
-const wood = mix(color.nightDeep, color.persimmon, 0.28);
-/** Tints anything the lamps don't reach. */
-const shade = mix(color.dusk, color.paper, 0.22);
-const woodLit = mix(color.dusk, color.lamp, 0.42);
+/* ---------- the painted stall ---------- */
+const WIDE = 4.25;
+/** The roof cloth's curve, the same one the painter used. u goes right and v goes down, from 0 to 1. */
+const roofAt = (u: number, v: number): Point => [(u - 0.5) * WIDE, 3.02 - v * 0.52 - Math.sin(v * Math.PI) * 0.07 - Math.sin(u * 9 * Math.PI) ** 2 * 0.018, -1.1 + v * 1.95];
+type Point = [x: number, y: number, z: number];
 
-/** Striped cloth roof: flat strips from the ridge down to a scalloped front edge. */
-function awning(light: Color, dark: Color) {
-  const positions: number[] = [];
-  const colors: number[] = [];
-  const strips = 13;
-  const width = 4.1;
-  const push = (points: number[][], shade: number, i: number) => {
-    const c = (i % 2 ? light : dark).clone().multiplyScalar(shade);
-    for (const p of points) { positions.push(p[0]!, p[1]!, p[2]!); colors.push(c.r, c.g, c.b); }
-  };
-  for (let i = 0; i < strips; i++) {
-    const l = -width / 2 + (width * i) / strips;
-    const r = l + width / strips;
-    const back = [3.5, -0.75] as const;
-    const front = [2.98, 0.95] as const;
-    push([[l, front[0], front[1]], [r, front[0], front[1]], [r, back[0], back[1]], [l, front[0], front[1]], [r, back[0], back[1]], [l, back[0], back[1]]], 0.82, i);
-    const m = (l + r) / 2;
-    for (let s = 0; s < 8; s++) {
-      const a = Math.PI * (s / 8);
-      const b = Math.PI * ((s + 1) / 8);
-      const h = (r - l) / 2;
-      push([[m, front[0], front[1]], [m - Math.cos(a) * h, front[0] - Math.sin(a) * 0.17, front[1]], [m - Math.cos(b) * h, front[0] - Math.sin(b) * 0.17, front[1]]], 1, i);
+/** Every painted part of one stall as a single mesh. `dye` is 1 on cloth that takes the stall's color, and -1 on small things that are left out until the image is here. */
+function build(open: boolean, shelf: number) {
+  const position: number[] = [];
+  const uv: number[] = [];
+  const dye: number[] = [];
+  /** A piece of the image, bent over a surface. u and v go from 0 to 1, from its top left corner. */
+  const lay = (name: keyof typeof stallIslands, at: (u: number, v: number) => Point, { across = 1, down = 1, cloth = 0 } = {}) => {
+    const { u0, u1, v0, v1 } = uvOf(stallIslands[name], 'stall');
+    for (let j = 0; j < down; j++) for (let i = 0; i < across; i++) {
+      for (const [a, b] of [[0, 0], [0, 1], [1, 0], [1, 0], [0, 1], [1, 1]] as const) {
+        const [u, v] = [(i + a) / across, (j + b) / down];
+        position.push(...at(u, v));
+        uv.push(u0 + (u1 - u0) * u, v1 + (v0 - v1) * v);
+        dye.push(cloth);
+      }
     }
-  }
-  const g = new BufferGeometry();
-  g.setAttribute('position', new Float32BufferAttribute(positions, 3));
-  g.setAttribute('color', new Float32BufferAttribute(colors, 3));
-  return g;
+  };
+  /** Standing up, facing the street. */
+  const front = (name: keyof typeof stallIslands, x: number, bottom: number, z: number, cloth = 0) => {
+    const { wide, tall } = stallIslands[name];
+    lay(name, (u, v) => [x + (u - 0.5) * wide, bottom + (1 - v) * tall, z], { cloth });
+  };
+  // Front to back, so what's hidden is skipped instead of painted over.
+  if (open) front('goods', 0, 1, 0.12, -1);
+  lay('valance', (u, v) => { const [x, y, z] = roofAt(u, 1); return [x, y - v * 0.3, z + Math.sin(u * 40) * 0.012 * v]; }, { across: 36, cloth: 1 });
+  front('front', 0, -0.01, 0.21);
+  lay('roof', roofAt, { across: 36, down: 6, cloth: 1 });
+  front('board', BOARD.x, BOARD.y, BOARD.z);
+  for (const s of [-1, 1]) lay('post', (u, v) => [s * 1.75 + (u - 0.5) * 0.14, 2.75 - v * 2.75, 0.07]);
+  lay('top', (u, v) => [(u - 0.5) * 3.84, 1.03, -0.53 + v * 0.74]);
+  for (const s of [-1, 1]) lay('side', (u, v) => [s * 1.75, 2.5 - v * 2.5, -1.7 + u * 1.7]);
+  if (open) front(`shelf${shelf % 4 as 0 | 1 | 2 | 3}`, 0, 1, -1.7);
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new Float32BufferAttribute(position, 3));
+  geometry.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+  geometry.setAttribute('dye', new Float32BufferAttribute(dye, 1));
+  return geometry;
 }
+const BOARD = { x: -0.35, y: 2.8, z: -0.3 };
 
+const paintStall = (stripe: Color, plain: Color, most: number) => painted({
+  layer: 'stall', plain, most, shape: 'step(-0.5, vDye)', stands: `floor(vAt.x / ${SPACING.toFixed(2)} + 0.5) * ${SPACING.toFixed(2)}`, uniforms: { stripe: { value: stripe }, cream: { value: color.paper } }, declare: 'uniform vec3 stripe, cream;',
+  touch: /* glsl */ `
+    if (vDye > 0.5) c = (mod(floor((vIn.x / ${WIDE.toFixed(2)} + 0.5) * 9.0), 2.0) < 0.5 ? stripe : cream) * mix(vec3(1.0), c, shown) * 1.12;`,
+});
+
+/** The name on the painted board. It's written live, so a new game needs no new picture. */
 function Sign({ text, reading, lit = true }: { text: string; reading: string; lit?: boolean }) {
-  const texture = useCanvasTexture({ width: 1024, height: 200, font: '112px "Dela Gothic One"', text: text + reading }, (ctx) => {
-    ctx.fillStyle = css.paper;
-    ctx.fillRect(0, 0, 1024, 200);
+  const texture = useCanvasTexture({ width: 1024, height: 360, font: '180px "Dela Gothic One"', text: text + reading }, (ctx) => {
     ctx.fillStyle = css.nightDeep;
-    ctx.font = '112px "Dela Gothic One"';
+    ctx.font = '180px "Dela Gothic One"';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const chars = [...text];
-    const step = Math.min(250, 860 / chars.length);
-    chars.forEach((char, i) => ctx.fillText(char, 512 + (i - (chars.length - 1) / 2) * step, 134));
-    ctx.font = '34px "Dela Gothic One"';
+    const step = Math.min(330, 780 / chars.length);
+    chars.forEach((char, i) => ctx.fillText(char, 512 + (i - (chars.length - 1) / 2) * step, 218));
+    ctx.font = '46px "Dela Gothic One"';
     const kana = [...reading];
     const kanaStep = (step * chars.length) / kana.length;
-    kana.forEach((char, i) => ctx.fillText(char, 512 + (i - (kana.length - 1) / 2) * kanaStep, 54));
+    kana.forEach((char, i) => ctx.fillText(char, 512 + (i - (kana.length - 1) / 2) * kanaStep, 72));
   });
   return (
-    <mesh position={[0, 2.5, 0.9]}>
-      <planeGeometry args={[3.5, 0.68]} />
-      <meshBasicMaterial map={texture} color={lit ? 'white' : shade} />
-    </mesh>
-  );
-}
-
-/** Seigaiha waves on the cloth that covers the counter front. */
-function CounterCloth({ lit = true }: { lit?: boolean }) {
-  const texture = useCanvasTexture({ width: 1024, height: 256 }, (ctx) => {
-    ctx.fillStyle = css.night;
-    ctx.fillRect(0, 0, 1024, 256);
-    const r = 64;
-    for (let row = 0; row < 10; row++) {
-      for (let x = -1; x < 10; x++) {
-        const cx = x * r * 2 + (row % 2 ? r : 0);
-        const cy = row * r * 0.5 + 24;
-        for (const [k, fill] of [[1, css.dusk], [0.82, css.night], [0.64, css.dusk], [0.46, css.night], [0.28, css.dusk]] as const) {
-          ctx.beginPath();
-          ctx.arc(cx, cy, r * k, 0, Math.PI * 2);
-          ctx.fillStyle = fill;
-          ctx.fill();
-        }
-      }
-    }
-    const light = ctx.createLinearGradient(0, 0, 0, 256);
-    light.addColorStop(0, `${css.lamp}66`);
-    light.addColorStop(0.7, `${css.lamp}00`);
-    ctx.fillStyle = light;
-    ctx.fillRect(0, 0, 1024, 256);
-  });
-  return (
-    <mesh position={[0, 0.48, 0.71]}>
-      <planeGeometry args={[3.5, 0.86]} />
-      <meshBasicMaterial map={texture} color={lit ? 'white' : shade} />
+    <mesh position={[BOARD.x, BOARD.y + 0.485, BOARD.z + 0.02]}>
+      <planeGeometry args={[2.18, 0.767]} />
+      <meshBasicMaterial map={texture} transparent opacity={lit ? 0.92 : 0.75} />
     </mesh>
   );
 }
@@ -111,7 +100,10 @@ function Card({ char, position, tilt, street }: { char: string; position: [numbe
     card.current?.rotation.set(-0.14 - push * (0.32 + 0.16 * Math.sin(clock.elapsedTime * 13 + position[0] * 5)), 0, tilt);
   });
   const texture = useCanvasTexture({ ...CARD, font: '600 104px "Klee One"', text: char }, (ctx) => {
-    ctx.fillStyle = css.paper;
+    const page = ctx.createLinearGradient(0, 0, CARD.width, CARD.height);
+    page.addColorStop(0, css.paper);
+    page.addColorStop(1, css.paperWarm);
+    ctx.fillStyle = page;
     ctx.fillRect(0, 0, CARD.width, CARD.height);
     if (char.length > 1) {
       ctx.translate(4, (CARD.height - CARD.width) / 2 + 4);
@@ -119,7 +111,7 @@ function Card({ char, position, tilt, street }: { char: string; position: [numbe
       // Coloring in wipes what's under each shape, so the paper goes back in behind.
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.globalCompositeOperation = 'destination-over';
-      ctx.fillStyle = css.paper;
+      ctx.fillStyle = page;
       ctx.fillRect(0, 0, CARD.width, CARD.height);
       ctx.globalCompositeOperation = 'source-over';
       return;
@@ -131,67 +123,25 @@ function Card({ char, position, tilt, street }: { char: string; position: [numbe
     ctx.fillText(char, CARD.width / 2, CARD.height / 2 + 4);
   });
   return (
-    <mesh ref={card} position={position} rotation={[-0.14, 0, tilt]}>
-      <planeGeometry args={[0.3, 0.4]} />
+    <mesh ref={card} position={position} rotation={[-0.14, 0, tilt]} renderOrder={-5}>
+      <planeGeometry args={[0.31, 0.42]} />
       <meshBasicMaterial map={texture} side={DoubleSide} />
     </mesh>
   );
 }
 
-const openRoofs = {
-  persimmon: awning(color.paper, color.persimmon),
-  dusk: awning(color.paper, mix(color.dusk, color.nightDeep, 0.25)),
-  lamp: awning(color.paper, color.lamp),
-  teal: awning(color.paper, mix(color.current, color.nightDeep, 0.52)),
-};
-const closedRoof = awning(mix(color.night, color.dusk, 0.9), mix(color.nightDeep, color.dusk, 0.35));
-
-function Frame({ roof }: { roof?: OpenGame['roof'] }) {
-  const lit = roof !== undefined;
-  const front = lit ? woodLit : mix(color.nightDeep, color.dusk, 0.8);
-  const side = lit ? wood : mix(color.nightDeep, color.dusk, 0.4);
+function OpenStall({ game, index, x: street }: { game: OpenGame; index: number; x: number }) {
+  const { geometry, material } = useMemo(() => ({ geometry: build(true, index), material: paintStall(roofColors[game.roof], mix(color.dusk, color.lamp, 0.4), 1) }), [game.roof, index]);
+  useDispose(() => [geometry, material]);
   return (
     <>
-      {[-1.74, 1.74].map((x) => (
-        <mesh key={x} position={[x, 1.46, 0]}>
-          <boxGeometry args={[0.03, 2.8, 1.3]} />
-          <meshBasicMaterial color={side} />
-        </mesh>
-      ))}
-      {[-1.78, 1.78].flatMap((x) => [0.78, -0.65].map((z) => (
-        <mesh key={`${x}${z}`} position={[x, 1.46, z]}>
-          <boxGeometry args={[0.1, 2.92, 0.1]} />
-          <meshBasicMaterial color={z > 0 ? front : side} />
-        </mesh>
-      )))}
-      <mesh position={[0, 0.48, 0.1]}>
-        <boxGeometry args={[3.5, 0.94, 1.18]} />
-        <meshBasicMaterial color={side} />
-      </mesh>
-      <mesh position={[0, 0.97, 0.16]}>
-        <boxGeometry args={[3.72, 0.07, 1.34]} />
-        <meshBasicMaterial color={front} />
-      </mesh>
-      <CounterCloth lit={lit} />
-      <mesh geometry={roof ? openRoofs[roof] : closedRoof}><meshBasicMaterial vertexColors side={DoubleSide} /></mesh>
-    </>
-  );
-}
-
-function OpenStall({ game, x: street }: { game: OpenGame; x: number }) {
-  return (
-    <>
-      <Frame roof={game.roof} />
-      <mesh position={[0, 1.55, -0.62]}>
-        <planeGeometry args={[3.5, 2.4]} />
-        <meshBasicMaterial color={mix(color.lamp, color.persimmon, 0.35)} />
-      </mesh>
+      <mesh geometry={geometry} material={material} renderOrder={-4} />
       {game.wares.map((char, i) => {
-        const x = (i - (game.wares.length - 1) / 2) * 0.44;
-        return <Card key={char} char={char} position={[x, 1.19, 0.5 - Math.abs(x) * 0.08]} tilt={-x * 0.07} street={street} />;
+        const x = (i - (game.wares.length - 1) / 2) * 0.43;
+        return <Card key={char} char={char} position={[x, 1.27, -0.05]} tilt={((i * 0.618) % 1 - 0.5) * 0.12} street={street} />;
       })}
       <Sign text={game.sign} reading={game.reading} />
-      <group position={[0, 2.14, 0.86]}><Noren rows={game.cloth} /></group>
+      <group position={[0, 2.27, 0.3]}><Noren rows={game.cloth} /></group>
     </>
   );
 }
@@ -291,34 +241,29 @@ function ClosedStall({ tease, here }: { tease: Tease; here: boolean }) {
       dust.material.uniforms.since!.value += Math.min(delta, 0.05);
     }
     if (grains.current) grains.current.visible = !still && dust.material.uniforms.since!.value < 1.3;
-    door.current?.position.set(jolt * 0.4, 1.6 + lift, 0.72 + jolt);
+    door.current?.position.set(jolt * 0.4, 1.75 + lift, 0.13 + jolt);
   });
 
-  const shutter = useCanvasTexture({ width: 512, height: 256 }, (ctx) => {
-    for (let y = 0; y < 256; y += 16) {
-      const slat = ctx.createLinearGradient(0, y, 0, y + 16);
-      slat.addColorStop(0, css.dusk);
-      slat.addColorStop(0.75, css.night);
-      slat.addColorStop(1, css.nightDeep);
-      ctx.fillStyle = slat;
-      ctx.fillRect(0, y, 512, 16);
-    }
-  });
+  const { frame, shutter, material } = useMemo(() => {
+    const { u0, u1, v0, v1 } = uvOf(stallIslands.shutter, 'stall');
+    const shutter = new PlaneGeometry(3.46, 1.44);
+    shutter.setAttribute('uv', new Float32BufferAttribute([u0, v1, u1, v1, u0, v0, u1, v0], 2));
+    return { frame: build(false, 0), shutter, material: paintStall(mix(color.dusk, color.night, 0.3), mix(color.night, color.dusk, 0.6), 0.2) };
+  }, []);
+  useDispose(() => [frame, shutter, material, gap, dust.geometry, dust.material]);
   return (
     <>
-      <Frame />
-      {tease !== 'hammer' && <mesh position={[0, 1.17, 0.69]} material={gap}><planeGeometry args={[3.46, 0.34]} /></mesh>}
-      <mesh ref={door} position={[0, 1.6, 0.72]}>
-        <planeGeometry args={[3.46, 1.2]} />
-        <meshBasicMaterial map={shutter} />
-      </mesh>
-      {tease === 'hammer' && <points ref={grains} geometry={dust.geometry} material={dust.material} />}
+      <mesh geometry={frame} material={material} renderOrder={-4} />
+      {tease !== 'hammer' && <mesh position={[0, 1.21, 0.1]} material={gap}><planeGeometry args={[3.42, 0.34]} /></mesh>}
+      <mesh ref={door} geometry={shutter} material={material} />
+      {tease === 'hammer' && <points ref={grains} geometry={dust.geometry} material={dust.material} position={[0, 0, -0.6]} />}
       <Sign text="準備中" reading="じゅんびちゅう" lit={false} />
     </>
   );
 }
 
 /** `here` means the player is standing in front of it. */
-export function Stall({ game, x, here }: { game: Game; x: number; here: boolean }) {
-  return <group position={[x, 0, 0]}>{game.open ? <OpenStall game={game} x={x} /> : <ClosedStall tease={game.tease} here={here} />}</group>;
+export function Stall({ game, index, here }: { game: Game; index: number; here: boolean }) {
+  const x = stallX(index);
+  return <group position={[x, 0, 0]}>{game.open ? <OpenStall game={game} index={index} x={x} /> : <ClosedStall tease={game.tease} here={here} />}</group>;
 }

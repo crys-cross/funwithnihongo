@@ -18,8 +18,9 @@
   -webkit-user-select: none;
   -webkit-touch-callout: none;
   cursor: crosshair;
-  background: linear-gradient(160deg, var(--paper) 60%, color-mix(in srgb, var(--lamp) 18%, var(--paper)));
-  box-shadow: 0 1rem 3rem color-mix(in srgb, var(--night-deep) 70%, transparent);
+  border-radius: var(--round-card);
+  background: var(--page);
+  box-shadow: var(--lift);
 }
 /* Drawn over the sheet, and only seen while it flies off. */
 .writing-glow { position: absolute; inset: 0 0 auto; opacity: 0; pointer-events: none; }
@@ -29,7 +30,7 @@
 @media (max-width: 359px) { .answer .writing-tools .plain-button { padding-inline: 0.25rem; font-size: var(--text-s); } }
 .answer .writing-tools .plain-button:last-child { flex: 1.7; }
 
-.reviewed { display: flex; align-items: center; gap: 0.625rem; width: 100%; min-height: 3.25rem; padding: 0.25rem 0.5rem; border: 2px solid var(--dusk); background: none; color: inherit; text-align: left; line-height: 1.25; cursor: pointer; transition: transform var(--quick), opacity var(--quick); }
+.reviewed { display: flex; align-items: center; gap: 0.625rem; width: 100%; min-height: 3.25rem; padding: 0.25rem 0.5rem; border: 2px solid var(--dusk); border-radius: var(--round-card); background: none; color: inherit; text-align: left; line-height: 1.25; cursor: pointer; transition: transform var(--quick), opacity var(--quick); }
 .reviewed:hover { opacity: 0.8; }
 .reviewed:active { transform: scale(0.97); }
 

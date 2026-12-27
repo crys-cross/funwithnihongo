@@ -10,8 +10,13 @@ export const css = {
   dusk: token('--dusk'),
   lamp: token('--lamp'),
   paper: token('--paper'),
+  paperWarm: token('--paper-warm'),
   persimmon: token('--persimmon'),
   current: token('--current'),
+  skyHigh: token('--sky-high'),
+  skyMid: token('--sky-mid'),
+  skyRose: token('--sky-rose'),
+  skyPeach: token('--sky-peach'),
 };
 
 export const color = Object.fromEntries(

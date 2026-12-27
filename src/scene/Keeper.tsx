@@ -26,9 +26,9 @@ const watching: Act = { turn: -0.5, nod: -0.24, tilt: 0.1, tail: 0.32 };
 const glances: [turn: number, nod: number][] = [[-0.1, 0], [-0.55, -0.18], [-0.35, 0.05], [0.4, 0], [-0.7, -0.05]];
 
 const ROOF = {};
-const ROOF_SIZE = 0.92;
-/** Behind the ridge, between two lanterns. */
-const roofAt = (x: number) => new Vector3(x + 1.3, 3.47, -0.86);
+const ROOF_SIZE = 1.12;
+/** On the roof cloth, beside the sign. */
+const roofAt = (x: number) => new Vector3(x + 1.32, 2.57, 0.36);
 /** Close to the camera, so it's in front of everything in the sky. */
 const DEPTH = 4;
 const FORWARD = new Vector3(0, 0, 1);
@@ -78,7 +78,9 @@ export function Keeper({ id, sky, playing, home, still }: { id: GameId; sky: boo
     }
     if (s.place === want) s.away = still ? 0 : Math.max(0, s.away - step * 3.6);
     if (s.place === seating.by && seating.seat) s.seat = seating.seat;
-    cat.group.visible = s.place !== null && s.away < 1;
+    // On the street, only the cats near the player are drawn.
+    const near = s.place !== ROOF || Math.abs(home - camera.position.x) < camera.position.z * 1.1 + 2;
+    cat.group.visible = s.place !== null && s.away < 1 && near;
     if (!cat.group.visible) { if (still && s.place !== want) invalidate(); return; }
 
     const moment = performance.now();
@@ -117,7 +119,9 @@ export function Keeper({ id, sky, playing, home, still }: { id: GameId; sky: boo
       cat.group.quaternion.identity();
       cat.group.scale.setScalar(scale);
       cat.holdAt(null);
-      cat.cutBelow(-1);
+      // It ducks behind the roof's edge, so nothing of it shows below that.
+      const edge = roofAt(home).setY(2.5).project(camera).y;
+      cat.cutBelow(duck > 0 ? ((edge + 1) / 2) * gl.domElement.height : -1);
       return;
     }
 

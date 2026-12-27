@@ -2,6 +2,18 @@
 
 Newest first. Each entry is headed `## X.Y.Z (YYYY-MM-DD): Title`
 
+## 0.6.0 (2026-12-27): The painted market
+
+- A new look for the whole site, like a hand-painted anime film: painted houses, tall evening clouds, a pagoda, wet stone, and shrine steps between Flashcards and Brushwork.
+- People in patterned festival clothes stroll past, or stop to look at the steps.
+- All four stall cats have an ink outline, glossy eyes and pink cheeks. They move and react as before.
+- Every screen matches: round buttons, glowing paper, softer cards, and a painted moon behind the clouds during games.
+- Extra download: about 0.6 MB on phones and 1.2 MB on desktop. It loads while you look around.
+- Fixed: long words in Crayon Words ran off the card, and with a phone on its side or its keyboard open, the score covered the card.
+- Fixed: "Who's playing?" was cut off with a phone on its side.
+- Fixed: after a join link, lanterns lit up from the wrong stall.
+- Fixed: the moon could touch the edge on narrow phones.
+
 ## 0.5.0 (2026-12-27): Lucky Numbers
 
 - **Lucky Numbers** (算盤屋): a fourth stall, solo or as a race, with the same time settings as the others.

@@ -5,8 +5,15 @@
   --dusk: #4a3f86;
   --lamp: #ffb545;
   --paper: #fff1d6;
+  --paper-warm: #f6d8a8;
   --persimmon: #ff7247;
   --current: #5fe0e6;
+
+  /* The evening sky, from high up down to the rooftops. */
+  --sky-high: #161b58;
+  --sky-mid: #2b3388;
+  --sky-rose: #a35c9c;
+  --sky-peach: #ff9f7c;
 
   /* Crayons, for the drawings in Crayon Words and nothing else. */
   --crayon-red: #e0402f;
@@ -38,8 +45,21 @@
   --edge-top: max(1rem, env(safe-area-inset-top));
   --edge-bottom: max(1.5rem, env(safe-area-inset-bottom));
 
-  --glow-lamp: 0 0 2.5rem color-mix(in srgb, var(--lamp) 45%, transparent);
-  --shade-text: 0 0.125rem 1.5rem var(--night-deep);
+  --glow-lamp: 0 0 2.75rem color-mix(in srgb, var(--lamp) 55%, transparent);
+  --shade-text: 0 0.0625rem 0.25rem var(--night-deep), 0 0.125rem 1.5rem var(--night-deep);
+  /* Small words over fireworks and bright clouds. */
+  --shade-strong: 0 0 0.1875rem var(--night-deep), 0 0 0.375rem var(--night-deep), 0 0 0.75rem var(--night-deep), 0 0 1.25rem var(--night-deep);
+  /* Big sign lettering: a dark edge below, lantern light around it. */
+  --shade-title: 0 0.125rem 0 color-mix(in srgb, var(--persimmon) 40%, var(--night-deep)), 0 0 2rem color-mix(in srgb, var(--lamp) 60%, transparent), 0 0.375rem 1.5rem var(--night-deep);
+
+  /* Night glass, for buttons over the scenery, and its fine paper rim. */
+  --glass: color-mix(in srgb, var(--night-deep) 84%, transparent);
+  --rim: inset 0 0 0 1.5px color-mix(in srgb, var(--paper) 68%, transparent);
+  /* Good paper: warmer toward one corner, with light behind it. */
+  --page: linear-gradient(155deg, color-mix(in srgb, var(--paper) 45%, white), var(--paper) 45%, var(--paper-warm));
+  --lift: 0 0 4rem color-mix(in srgb, var(--lamp) 34%, transparent), 0 1rem 2.5rem color-mix(in srgb, var(--night-deep) 65%, transparent);
+  --round-card: 0.625rem;
+  --round-pill: 1.75rem;
   --quick: 140ms cubic-bezier(0.2, 0.8, 0.3, 1);
   --calm: 520ms cubic-bezier(0.2, 0.8, 0.3, 1);
 }

@@ -95,7 +95,7 @@ export function Noren({ rows }: { rows: string[] }) {
   return (
     <group>
       {materials.map((material, i) => (
-        <mesh key={i} material={material} position={[(i - (PANELS - 1) / 2) * (WIDTH + 0.035), -HEIGHT / 2, 0]}>
+        <mesh key={i} material={material} renderOrder={-5} position={[(i - (PANELS - 1) / 2) * (WIDTH + 0.035), -HEIGHT / 2, 0]}>
           <planeGeometry args={[WIDTH, HEIGHT, 12, 8]} />
         </mesh>
       ))}

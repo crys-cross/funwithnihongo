@@ -1,66 +1,48 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Component, type ReactNode, useLayoutEffect, useRef, useState } from 'react';
-import { Vector3 } from 'three';
+import { type Group, Vector3 } from 'three';
 import { games } from './games/registry.ts';
 import { COVERED, Curtain, passage, PASSED } from './scene/Curtain.tsx';
 import { Embers } from './scene/Embers.tsx';
+import { frame, type View } from './scene/framing.ts';
 import { Fireworks } from './scene/Fireworks.tsx';
 import { Keeper } from './scene/Keeper.tsx';
 import { Lanterns, type LanternString } from './scene/Lanterns.tsx';
+import { arrival } from './scene/painted.ts';
 import { Passersby } from './scene/Passersby.tsx';
-import { EYE, FOV, LOOK_UP, REACH } from './scene/sky.ts';
+import { EYE, FOV } from './scene/sky.ts';
 import { SkyLanterns } from './scene/SkyLanterns.tsx';
 import { Stall } from './scene/Stall.tsx';
 import { SPACING, stallX, street } from './scene/street.ts';
-import { Town } from './scene/Town.tsx';
+import { Sky, Town } from './scene/Town.tsx';
+import { PaintLoader } from './scene/usePaint.ts';
 import { gustAt, wind } from './scene/wind.ts';
 import { useMotion } from './ui/useMotion.ts';
 
-/** entry: stepped back for the title. street: facing a stall. sky: looking up, behind a game. */
-export type View = 'entry' | 'street' | 'sky';
-
 const strings: LanternString[] = [
-  // One swag either side of every stall, meeting above its roof.
+  // One swag between every two stalls, hung in front and high, so it frames the view.
   ...Array.from({ length: games.length + 3 }, (_, i): LanternString => {
-    const x = stallX(i - 2);
-    return { from: [x, 5.05, -0.8], to: [x + SPACING, 5.05, -0.8], sag: 0.42, count: 4, size: 0.78 };
+    const x = stallX(i - 2) + 0.9;
+    return { from: [x, 5.0, 1.1], to: [x + SPACING, 5.0, 1.1], sag: 0.5, count: 6, size: 0.66 };
   }),
-  { from: [street.from - 14, 5.5, -3.4], to: [street.to + 14, 5.5, -3.4], sag: 0.5, count: 32, size: 0.55 },
-  { from: [street.from - 18, 6.6, -8], to: [street.to + 18, 6.6, -8], sag: 0.6, count: 36, size: 0.55 },
+  { from: [street.from - 14, 5.5, -2.8], to: [street.to + 14, 5.5, -2.8], sag: 0.5, count: 38, size: 0.5 },
 ];
 
-const STALL_FRONT = 0.9;
-/** Close enough on tall screens for the street's lanterns to show along the bottom of the sky. */
-const TALL_SKY = 8.4;
-
-/** How much of the street to show, measured at the stall front. Wide screens are framed by
- *  height, so the stall clears the title and buttons. Narrow ones are framed by the stall's width. */
-function frame(view: View, aspect: number) {
-  const tall = aspect < 0.8;
-  const entry = view === 'entry';
-  const shown = tall
-    ? entry
-      ? { height: Math.max(5 / aspect, 9.4), aim: aspect > 0.56 ? 3 : 2.1 }
-      : { height: 4.6 / aspect, aim: 1.55 }
-    : entry ? { height: 7.6, aim: 2.55 } : { height: 5.6, aim: 1.5 };
-  const back = STALL_FRONT + Math.max(shown.height, 4.6 / aspect) / (REACH * 2);
-  if (view !== 'sky') return { distance: back, aim: shown.aim };
-  const distance = tall ? TALL_SKY : back;
-  return { distance, aim: EYE + LOOK_UP * distance };
-}
-
-function Camera({ view, x, still }: { view: View; x: number; still: boolean }) {
+function Camera({ view, stall, still }: { view: View; stall: number; still: boolean }) {
   const { camera, size, invalidate } = useThree();
   const look = useRef(new Vector3());
   const started = useRef(false);
   const was = useRef(view);
   /** Where the camera was when it set off through the curtain. */
   const from = useRef({ at: new Vector3(), look: new Vector3() });
-  const { distance, aim } = frame(view, size.width / size.height);
+  const { distance, aim, aside } = frame(view, size.width / size.height, stall);
+  const home = stallX(stall);
+  const x = home + aside;
 
   const settle = (blend: number, sway = 0) => {
     camera.position.lerp(new Vector3(x + sway, EYE, distance), blend);
-    look.current.lerp(new Vector3(x, aim, 0), blend);
+    // Behind a game the view slides without turning, so the moon and fireworks stay where the page expects them.
+    look.current.lerp(new Vector3(view === 'sky' ? x + sway : x, aim, 0), blend);
     camera.lookAt(look.current);
   };
 
@@ -84,9 +66,9 @@ function Camera({ view, x, still }: { view: View; x: number; still: boolean }) {
     passage.value += Math.min(delta, 0.05);
     if (passage.value < COVERED) {
       const t = passage.value / COVERED;
-      const goal = new Vector3(x, 1.84, 1.9);
+      const goal = new Vector3(home, 2, 1.5);
       camera.position.lerpVectors(from.current.at, goal, t * t);
-      look.current.lerpVectors(from.current.look, new Vector3(x, 1.84, 0), Math.min(1, t * 1.4));
+      look.current.lerpVectors(from.current.look, new Vector3(home, 2, 0), Math.min(1, t * 1.4));
       camera.lookAt(look.current);
       return;
     }
@@ -120,26 +102,39 @@ function canDraw() {
   }
 }
 
+/** The street rests while a game is open: it's below the view, so there's no point in drawing it. */
+function Street({ away, children }: { away: boolean; children: ReactNode }) {
+  const group = useRef<Group>(null);
+  useFrame(() => { if (group.current) group.current.visible = !away || (passage.value >= 0 && passage.value < COVERED); });
+  return <group ref={group}>{children}</group>;
+}
+
 /** The street behind every screen. The menus don't depend on it, so it may fail quietly. */
 export function Market({ view, stall }: { view: View; stall: number }) {
   const still = !useMotion();
   const [drawable] = useState(canDraw);
   if (!drawable) return null;
-  const x = stallX(stall);
+  // The light spreads from the first stall the player sees.
+  useState(() => { arrival.value = stallX(stall); });
   const game = games[stall];
+  const playing = view === 'sky';
   return (
     <div className="scene" aria-hidden="true">
       <SceneBoundary>
         <Canvas flat dpr={[1, 1.75]} frameloop={still ? 'demand' : 'always'} camera={{ fov: FOV, near: 0.1, far: 120 }}>
-          <Camera view={view} x={x} still={still} />
+          <PaintLoader playing={playing} still={still} />
+          <Camera view={view} stall={stall} still={still} />
           <Wind still={still} />
-          <Town />
-          <Passersby still={still} />
-          <Lanterns strings={strings} entered={view !== 'entry'} still={still} />
-          {games.map((game, i) => <Stall key={game.id} game={game} x={stallX(i)} here={view === 'street' && stall === i} />)}
-          {!still && <Embers from={street.from - 7} to={street.to + 7} />}
+          <Sky />
+          <Street away={playing}>
+            <Town />
+            <Passersby still={still} />
+            {games.map((game, i) => <Stall key={game.id} game={game} index={i} here={view === 'street' && stall === i} />)}
+            {!still && <Embers from={street.from - 7} to={street.to + 7} />}
+          </Street>
+          <Lanterns strings={strings} entered={view !== 'entry'} playing={playing} still={still} />
           <SkyLanterns still={still} />
-          {games.map((game, i) => game.open && <Keeper key={game.id} id={game.id} sky={view === 'sky'} playing={stall === i} home={stallX(i)} still={still} />)}
+          {games.map((game, i) => game.open && <Keeper key={game.id} id={game.id} sky={playing} playing={stall === i} home={stallX(i)} still={still} />)}
           {!still && <Fireworks />}
           {game?.open && !still && <Curtain row={game.cloth[0]!} />}
         </Canvas>
