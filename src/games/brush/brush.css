@@ -6,6 +6,8 @@
 [data-game='brush'] .prompt.is-wordy strong { font-size: calc(var(--h) * 0.19); line-height: 1.15; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 [data-game='brush'] .prompt span { font: 600 calc(var(--h) * 0.15) / 1.2 var(--font-card); }
 [data-game='brush'] .card-answer { font-family: var(--font-card); }
+/* Room for the "Show answer" button under the lower score. */
+[data-game='brush'] .is-race ~ .last-card { min-height: 2.5rem; }
 
 .answer.writing { flex: 1 1 0; min-height: 0; flex-direction: column; align-items: center; max-width: 34rem; position: relative; }
 .writing canvas:first-child {
@@ -27,8 +29,6 @@
 .writing-hint { position: absolute; inset: auto 0 4.25rem; padding: 0 0.75rem; text-align: center; font-weight: 700; font-size: var(--text-s); color: var(--night-deep); pointer-events: none; }
 .writing-tools { display: flex; gap: 0.5rem; width: 100%; flex: none; }
 .answer .writing-tools .plain-button { flex: 1; padding-inline: 0.5rem; }
-@media (max-width: 359px) { .answer .writing-tools .plain-button { padding-inline: 0.25rem; font-size: var(--text-s); } }
-.answer .writing-tools .plain-button:last-child { flex: 1.7; }
 
 .reviewed { display: flex; align-items: center; gap: 0.625rem; width: 100%; min-height: 3.25rem; padding: 0.25rem 0.5rem; border: 2px solid var(--dusk); border-radius: var(--round-card); background: none; color: inherit; text-align: left; line-height: 1.25; cursor: pointer; transition: transform var(--quick), opacity var(--quick); }
 .reviewed:hover { opacity: 0.8; }
@@ -45,8 +45,12 @@
   /* Room for the score on the left. */
   [data-game='brush'] .boards:not(.is-race) .card { width: calc(100cqw - 7rem); }
   [data-game='brush'] .boards.is-race { flex-direction: column; }
-  .round[data-game='brush'] .boards ~ .last-card { grid-area: last; position: static; translate: none; width: 100%; min-height: 2rem; align-items: end; grid-template-columns: minmax(0, 1fr) 6rem; }
-  .round[data-game='brush'] .last-card p { grid-column: 1; display: block; white-space: nowrap; text-align: left; }
+  .round[data-game='brush'] .boards ~ .last-card { grid-area: last; position: relative; left: auto; bottom: auto; translate: none; width: 100%; min-height: 3rem; align-items: end; grid-template-columns: minmax(0, 1fr) 6rem; }
+  .round[data-game='brush'] .last-card p { grid-column: 1; padding: 0 0 0 3.75rem; display: block; white-space: nowrap; text-align: left; }
   .round[data-game='brush'] .last-card .perch { grid-column: 2; }
+  .round[data-game='brush'] .boards ~ .last-card .show-answer { bottom: 0; }
+  .round[data-game='brush'] .boards ~ .last-card .show-answer-bubble { left: calc(100% + 0.625rem); bottom: auto; max-width: none; white-space: nowrap; transform-origin: left; }
+  .round[data-game='brush'] .boards ~ .last-card .show-answer-bubble::before { left: -0.3125rem; top: calc(50% - 0.375rem); }
+  .round[data-game='brush'] .last-card:has(.is-hinting) p { opacity: 0; }
   [data-game='brush'] .answer.writing { grid-area: sheet; height: 100%; }
 }

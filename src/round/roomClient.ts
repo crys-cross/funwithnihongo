@@ -16,8 +16,8 @@ export type RoomView = {
 };
 
 type Goal = { t: 'create'; settings: BaseSettings } | { t: 'join'; code: string };
-type Kept = { game?: GameId; code: string; token: string };
-/** The game being raced, and how its answers are judged. */
+type Kept = { code: string; token: string };
+/** The game this device has loaded, and how its answers are judged. */
 type Racing = { id: GameId; rules: Pick<Rules, 'isCorrect'> };
 
 const KEY = 'yomise-seat';
@@ -49,14 +49,14 @@ const tab = () => sessionStorage;
 const device = () => localStorage;
 
 /** Leaves a room after the connection has dropped, so the other player isn't left waiting. */
-function sayGoodbye(game: GameId, { code, token }: Kept, tries = 10) {
+function sayGoodbye({ code, token }: Kept, tries = 10) {
   const socket = new WebSocket(address());
   let told = false;
   socket.onopen = () => {
-    for (const message of [{ t: 'resume', game, code, token, takeover: true }, { t: 'leave' }] satisfies ClientMessage[]) socket.send(JSON.stringify(message));
+    for (const message of [{ t: 'resume', code, token, takeover: true }, { t: 'leave' }] satisfies ClientMessage[]) socket.send(JSON.stringify(message));
     told = true;
   };
-  socket.onclose = () => { if (!told && tries > 1) setTimeout(() => sayGoodbye(game, { code, token }, tries - 1), 3000); };
+  socket.onclose = () => { if (!told && tries > 1) setTimeout(() => sayGoodbye({ code, token }, tries - 1), 3000); };
 }
 
 /** One player's link to a coop room. It reconnects by itself and shows answers before the server confirms them. */
@@ -65,7 +65,10 @@ export class RoomClient {
   private listeners = new Set<() => void>();
   private socket: WebSocket | null = null;
   private goal: Goal;
-  private game: Racing;
+  /** The game asked for: the one player 1 picked, or the one in the link. */
+  private asked: GameId;
+  /** What this device has loaded. It may be behind the room for a moment. */
+  private game: Racing | null = null;
   private seatKey: Kept | null = null;
   /** The seat key we're trying, if it came from an earlier tab. */
   private borrowed = false;
@@ -87,16 +90,15 @@ export class RoomClient {
   /** Joining again with the same token finds the same seat, even if the server's first reply got lost. */
   private ticket = newToken();
 
-  constructor(goal: Goal, game: Racing) {
+  constructor(goal: Goal, game: GameId) {
     this.goal = goal;
-    this.game = game;
+    this.asked = game;
     if (goal.t === 'join') {
       const own = read(tab);
       const earlier = read(device);
-      // A link that names the wrong game mustn't use up the real seat.
-      const mine = (kept: Kept | null) => kept?.code === goal.code && kept.game === game.id;
-      if (mine(own)) this.seatKey = own;
-      else if (mine(earlier)) { this.seatKey = earlier; this.borrowed = true; }
+      // The code is enough: the race may have moved to another game since the link was made.
+      if (own?.code === goal.code) this.seatKey = own;
+      else if (earlier?.code === goal.code) { this.seatKey = earlier; this.borrowed = true; }
     }
   }
 
@@ -127,16 +129,32 @@ export class RoomClient {
   /** Gives up the seat, which closes the room for both players. */
   leave = () => {
     if (this.socket?.readyState === WebSocket.OPEN) this.send({ t: 'leave' });
-    else if (this.seatKey && !this.view.ended) sayGoodbye(this.game.id, this.seatKey);
+    else if (this.seatKey && !this.view.ended) sayGoodbye(this.seatKey);
     this.forget();
     this.close();
   };
 
-  restart = (settings: BaseSettings) => { this.send({ t: 'restart', settings }); };
+  /** Player 1 asks for a new round, maybe of another game. Nothing changes here until the server agrees. */
+  restart = (game: GameId, settings: BaseSettings) => {
+    if (this.live) this.send({ t: 'restart', round: this.view.room!.round, game, settings });
+  };
+
+  /** This device has loaded a game, so its rounds can start. */
+  useGame = (game: Racing) => {
+    this.game = game;
+    this.sayReady();
+  };
+
+  /** Answers the lobby's question. Anything the server sends asks it again, so a lost reply doesn't matter. */
+  private sayReady() {
+    const { room, seat } = this.view;
+    if (!this.live || !room || seat === null || room.phase !== 'lobby' || room.game !== this.game?.id || room.seats[seat]?.ready) return;
+    this.send({ t: 'ready', round: room.round, game: room.game });
+  }
 
   act = (action: Action) => {
     const { room, mine } = this.view;
-    if (!room || !mine || room.phase !== 'playing') return;
+    if (!room || !mine || !this.game || room.phase !== 'playing' || room.game !== this.game.id) return;
     if (advance(mine, room.deck, action, this.game.rules) === mine) return;
     this.pending.push(action);
     this.flush();
@@ -212,8 +230,8 @@ export class RoomClient {
   }
 
   private hello() {
-    const { id: game } = this.game;
-    if (this.seatKey) this.send({ t: 'resume', ...this.seatKey, game, takeover: !this.borrowed });
+    const game = this.asked;
+    if (this.seatKey) this.send({ t: 'resume', ...this.seatKey, takeover: !this.borrowed });
     else this.send(this.goal.t === 'join' ? { ...this.goal, game, token: this.ticket } : { ...this.goal, game });
   }
 
@@ -251,7 +269,7 @@ export class RoomClient {
         this.lostAt = null;
         this.borrowed = false;
         this.spare = null;
-        this.seatKey = { game: this.game.id, code: message.code, token: message.token };
+        this.seatKey = { code: message.code, token: message.token };
         write(tab, this.seatKey);
         write(device, this.seatKey);
         this.update({ status: 'open', seat: message.seat });
@@ -266,6 +284,7 @@ export class RoomClient {
         // Send again whatever the server missed, or answered with this.
         this.sent.clear();
         this.flush();
+        this.sayReady();
         break;
       }
       case 'progress': {
@@ -314,7 +333,8 @@ export class RoomClient {
     if (confirmed && next.room) {
       const { deck } = next.room;
       this.pending = this.pending.filter((a) => a.index > confirmed.index || (a.index === confirmed.index && !(a.kind === 'help' && confirmed.helped)));
-      next.mine = this.pending.reduce((progress, action) => advance(progress, deck, action, this.game.rules), confirmed);
+      const rules = this.game?.rules;
+      next.mine = rules ? this.pending.reduce((progress, action) => advance(progress, deck, action, rules), confirmed) : confirmed;
     }
     this.view = next;
     this.listeners.forEach((listener) => listener());

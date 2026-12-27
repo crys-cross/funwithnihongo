@@ -2,7 +2,10 @@ import { type ComponentType, createContext, useContext } from 'react';
 import type { Spot } from '../scene/cues.ts';
 import type { BaseSettings, GameId, Rules } from '../../shared/games/types.ts';
 
-export type InputProps = { card: string | undefined; ready: boolean; helped: boolean; onCorrect: (answer: string) => void; onHelp: () => void };
+export type InputProps = { card: string | undefined; ready: boolean; helped: boolean; onCorrect: (answer: string) => void;
+  /** The player typed or drew something, right or wrong. */
+  onActivity: () => void;
+};
 
 /** What one game adds to a round. Everything else in this folder is the same for all of them. */
 export type Kit<S extends BaseSettings = BaseSettings, D = unknown> = {

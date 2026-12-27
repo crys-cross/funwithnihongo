@@ -7,7 +7,7 @@ import { rulesOf } from './games.ts';
 /** One player's connection. The room decides when it closes. */
 export type Connection = { send: (message: ServerMessage) => void; close: () => void };
 
-type Seat = { token: string; connection: Connection | null; progress: Progress; awayTimer?: NodeJS.Timeout };
+type Seat = { token: string; connection: Connection | null; ready: boolean; progress: Progress; awayTimer?: NodeJS.Timeout };
 type Room = {
   code: string;
   game: GameId;
@@ -39,7 +39,7 @@ const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const newCode = () => Array.from({ length: 8 }, () => CODE_LETTERS[randomInt(CODE_LETTERS.length)]).join('');
 const TOKEN = /^[0-9a-f]{32}$/;
 const newSeat = (connection: Connection, token?: unknown): Seat =>
-  ({ token: typeof token === 'string' && TOKEN.test(token) ? token : randomBytes(16).toString('hex'), connection, progress: start });
+  ({ token: typeof token === 'string' && TOKEN.test(token) ? token : randomBytes(16).toString('hex'), connection, ready: false, progress: start });
 // Checked for shape first: comparing buffers of different sizes throws.
 const sameToken = (stored: string, given: string) => TOKEN.test(given) && timingSafeEqual(Buffer.from(stored), Buffer.from(given));
 const isText = (value: unknown, max: number): value is string => typeof value === 'string' && value.length <= max;
@@ -72,7 +72,8 @@ export class Rooms {
     }
     const { room, seat } = place;
     if (message.t === 'answer' || message.t === 'help') this.act(room, seat, message);
-    else if (message.t === 'restart' && seat === 0) this.restart(room, message.settings);
+    else if (message.t === 'restart' && seat === 0) this.restart(room, message);
+    else if (message.t === 'ready') this.ready(room, seat, message);
     else if (message.t === 'leave') {
       this.places.delete(connection);
       room.seats[seat]!.connection = null;
@@ -87,6 +88,7 @@ export class Rooms {
     this.places.delete(connection);
     const seat = place.room.seats[place.seat]!;
     seat.connection = null;
+    seat.ready = false;
     seat.awayTimer = setTimeout(() => {
       // A timed round ends by itself. Only one without a limit would wait forever.
       if (place.room.phase === 'playing' && place.room.endAt === null) this.finish(place.room);
@@ -110,18 +112,20 @@ export class Rooms {
   }
 
   private join(connection: Connection, { game, code, token }: { game: unknown; code: unknown; token?: unknown }) {
-    const room = this.find(game, code);
-    if (!room) return this.refuse(connection, 'gone');
+    const room = this.find(code);
     // The same player again: their connection dropped before they heard they had the seat.
-    if (room.seats[1] && isText(token, 64) && sameToken(room.seats[1].token, token)) return this.resume(connection, { game, code, token, takeover: true });
-    if (room.seats[1]) return this.refuse(connection, 'full');
+    if (room?.seats[1] && isText(token, 64) && sameToken(room.seats[1].token, token)) return this.resume(connection, { code, token, takeover: true });
+    // Said before looking at the game: a returning player's link may be older than the last switch, and "full" makes them wait for their seat.
+    if (room?.seats[1]) return this.refuse(connection, 'full');
+    // A link that names another game doesn't open the room.
+    if (!room || room.game !== game) return this.refuse(connection, 'gone');
     room.seats[1] = newSeat(connection, token);
     this.sit(connection, room, 1);
-    this.startIfReady(room);
+    this.share(room);
   }
 
-  private resume(connection: Connection, { game, code, token, takeover }: { game: unknown; code: unknown; token: unknown; takeover: unknown }) {
-    const room = this.find(game, code);
+  private resume(connection: Connection, { code, token, takeover }: { code: unknown; token: unknown; takeover: unknown }) {
+    const room = this.find(code);
     if (!room) return this.refuse(connection, 'gone');
     const number = isText(token, 64) ? room.seats.findIndex((s) => s && sameToken(s.token, token)) : -1;
     if (number === -1) return connection.send({ t: 'taken' });
@@ -134,8 +138,10 @@ export class Rooms {
     }
     clearTimeout(seat.awayTimer);
     seat.connection = connection;
+    // This may be a new page, with nothing loaded yet.
+    seat.ready = false;
     this.sit(connection, room, number as SeatNumber);
-    this.startIfReady(room);
+    this.share(room);
   }
 
   private act(room: Room, number: SeatNumber, message: Extract<ClientMessage, { t: 'answer' | 'help' }>) {
@@ -162,19 +168,40 @@ export class Rooms {
     if (next.index === room.deck.length) this.finishIn(room, GRACE_MS);
   }
 
-  private restart(room: Room, input: unknown) {
-    const settings = room.rules.readSettings(input);
-    if (!settings) return;
+  private restart(room: Room, message: { round: unknown; game: unknown; settings: unknown }) {
+    // Meant for a round that has already been replaced.
+    if (message.round !== room.round) return;
+    // The next round is already on its way.
+    if (room.phase === 'lobby' && room.seats[1]) return;
+    const changed = message.game !== room.game;
+    if (changed && room.phase !== 'results') return;
+    const rules = rulesOf(message.game);
+    const settings = rules?.readSettings(message.settings);
+    if (!rules || !settings) return;
     room.settings = settings;
+    if (changed) {
+      room.game = message.game as GameId;
+      room.rules = rules;
+      // The old cards mean nothing in the new game.
+      room.deck = [];
+      for (const seat of room.seats) { seat!.ready = false; seat!.progress = start; }
+    }
     clearTimeout(room.roundTimer);
     room.phase = 'lobby';
     this.stayOpen(room);
     this.startIfReady(room);
   }
 
-  /** Starts a round once both players are connected. Otherwise tells whoever is here where things stand. */
+  private ready(room: Room, number: SeatNumber, { round, game }: { round: unknown; game: unknown }) {
+    const seat = room.seats[number]!;
+    if (room.phase !== 'lobby' || round !== room.round || game !== room.game || seat.ready) return;
+    seat.ready = true;
+    this.startIfReady(room);
+  }
+
+  /** Starts a round once both players are connected and have loaded the game. Otherwise tells whoever is here where things stand. */
   private startIfReady(room: Room) {
-    if (room.phase === 'lobby' && room.seats.every((seat) => seat?.connection)) {
+    if (room.phase === 'lobby' && room.seats.every((seat) => seat?.connection && seat.ready)) {
       room.round += 1;
       room.phase = 'playing';
       room.deck = room.rules.buildDeck(room.settings);
@@ -228,10 +255,8 @@ export class Rooms {
     }
   }
 
-  /** A room of this game. A link that names another game doesn't open it. */
-  private find(game: unknown, code: unknown) {
-    const room = isText(code, 8) && CODE_PATTERN.test(code) ? this.rooms.get(code) : undefined;
-    return room?.game === game ? room : undefined;
+  private find(code: unknown) {
+    return isText(code, 8) && CODE_PATTERN.test(code) ? this.rooms.get(code) : undefined;
   }
 
   private sit(connection: Connection, room: Room, seat: SeatNumber) {
@@ -246,7 +271,7 @@ export class Rooms {
 
   private view(room: Room): RoomState {
     const { code, game, round, phase, settings, deck, startAt, endAt, finishedAt } = room;
-    const seat = (s: Seat) => ({ here: s.connection !== null, progress: s.progress });
+    const seat = (s: Seat) => ({ here: s.connection !== null, ready: s.ready, progress: s.progress });
     return { code, game, round, phase, settings, deck, startAt, endAt, finishedAt, seats: [seat(room.seats[0]), room.seats[1] && seat(room.seats[1])] };
   }
 

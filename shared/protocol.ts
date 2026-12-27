@@ -8,11 +8,14 @@ export type ClientMessage =
   | { t: 'create'; game: GameId; settings: BaseSettings }
   /** The player picks their own seat token, so joining again after a dropped connection finds the same seat. */
   | { t: 'join'; game: GameId; code: string; token?: string }
-  /** Take a seat back. Without `takeover`, only if nobody is using it. */
-  | { t: 'resume'; game: GameId; code: string; token: string; takeover: boolean }
+  /** Take a seat back. Without `takeover`, only if nobody is using it. The room may have changed games since, so it doesn't name one. */
+  | { t: 'resume'; code: string; token: string; takeover: boolean }
   | { t: 'answer'; round: number; index: number; text: string }
   | { t: 'help'; round: number; index: number }
-  | { t: 'restart'; settings: BaseSettings }
+  /** Player 1 only. `round` is the one it replaces, so sending it twice is harmless. Another game is only allowed from the results. */
+  | { t: 'restart'; round: number; game: GameId; settings: BaseSettings }
+  /** This device has loaded the room's game. Only asked for in the lobby. */
+  | { t: 'ready'; round: number; game: GameId }
   | { t: 'leave' }
   | { t: 'ping'; at: number };
 
@@ -31,7 +34,8 @@ export type RoomState = {
   finishedAt: number | null;
   seats: [Seat, Seat | null];
 };
-export type Seat = { here: boolean; progress: Progress };
+/** `ready`: this player's device has loaded the room's game. */
+export type Seat = { here: boolean; ready: boolean; progress: Progress };
 
 export type EndReason =
   /** No such room for this game: it expired, or the server restarted. */

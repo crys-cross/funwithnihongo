@@ -9,7 +9,7 @@
 | Path | What it is |
 |---|---|
 | `src/` | The client |
-| `src/games/registry.ts` | The one list of games. It drives the stalls, including placeholders. |
+| `src/games/registry.ts` | The one list of games. It drives the stalls, including placeholders, and loads each game's code when it's needed. |
 | `src/games/<id>/` | One folder per game: its card, its input and its settings |
 | `src/round/` | What every game shares: solo, race, board, clock, results and room client. `kit.ts` lists what a game supplies. |
 | `shared/` | Decks, scoring and message types, used by client and server |
@@ -74,6 +74,7 @@ Animation is a player setting in `src/ui/useMotion.ts`, on by default and saved 
 - The deck is shuffled once, without repeats. The timer covers the whole round.
 - A round ends when time runs out or a player clears the deck.
 - "Show answer" marks the card as helped. The player still has to type it, and it scores nothing.
+- Every game uses the same "Show answer" button, in `src/round/`. Each game's input tells it when the player types or draws.
 - Solo loads only the data its settings need, and the clock starts once it's there.
 - Handwriting is judged by shape, in `shared/ink.ts`. The right order is tried first, then any order, and a closer look-alike means it's wrong. Kanji need the right number of strokes. Some kana, like き and さ, have a second accepted way. Any stroke order counts, and characters written out of order are listed in the results. That list stays on the player's device.
 - Number cards are the text shown: digits in normal mode, kanji in kanji mode. `shared/games/numbers.ts` makes the kanji and accepted readings by rule, so there is no number list. Sizes are spread evenly up to the chosen limit.
@@ -83,12 +84,15 @@ Animation is a player setting in `src/ui/useMotion.ts`, on by default and saved 
 ## Coop
 - A two-player race. Both get the same deck in the same order and advance independently. The higher score wins, and equal scores are a draw.
 - A room stores its game's id and uses that game's rules. It knows nothing else about the game.
-- A race loads all of its game's data before connecting, so a round never waits for a download.
+- The host can change the game between rounds. `restart` carries the round, the game's id and settings, and the server swaps the room's rules. Both players keep their seats and connections.
+- After a change, each client loads the new game's data before it says `ready`. Every round starts once both players are connected and ready, including the first.
+- A seat token finds its room whatever game the link names, and the server replies with the current one. A new player's link must still name the right game. If both seats are taken, the answer is "full" whatever the link says, so a returning player keeps trying for their seat.
+- A race loads all of its game's data before it's ready, so a round never waits for a download. It connects straight away, and the lobby waits for the loading.
 - A drawing travels as an ordinary answer: simplified strokes as text, with a length limit per game. The server judges it.
 - The server owns the room, deck, clock and scores. The client advances straight away, and the server's result is final.
 - Every action carries its round and card index. Repeats are ignored, and a mismatch gets a fresh snapshot.
-- Client sends `create`, `join`, `resume`, `answer`, `help`, `restart`, `leave`, `ping`. Server sends `welcome`, `room` (the full state), `progress`, `taken`, `end`, `pong`. Types are in `shared/protocol.ts`.
-- Room states: lobby, playing, results. A round starts when both players are connected, with a 3-second countdown before its start time.
+- Client sends `create`, `join`, `resume`, `answer`, `help`, `restart`, `ready`, `leave`, `ping`. Server sends `welcome`, `room` (the full state), `progress`, `taken`, `end`, `pong`. Types are in `shared/protocol.ts`.
+- Room states: lobby, playing, results. A round starts when both players are connected and ready, with a 3-second countdown before its start time.
 - `src/round/roomClient.ts` is the client side: it reconnects, shows answers early, and resends what the server missed. After connecting, it waits for the room before sending anything, then sends at most 8 actions a second. If the server is silent for 8 seconds after a ping, it reconnects.
 - Seat tokens are private. A dropped player resumes with theirs, and the round doesn't pause. A round without a time limit ends if a player stays away for a minute.
 - Answers already on their way when the round ends get a half-second allowance. Nothing can extend it.

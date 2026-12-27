@@ -25,6 +25,8 @@ function player(rooms: Rooms) {
     inbox, state, last,
     say: (message: ClientMessage) => rooms.receive(connection, message),
     drop: () => rooms.disconnect(connection),
+    /** Says the room's game has loaded, as the real page does. */
+    ready: () => rooms.receive(connection, { t: 'ready', round: last('room')!.room.round, game: last('room')!.room.game }),
     get room(): RoomState { return last('room')!.room; },
   };
 }
@@ -36,6 +38,8 @@ function pair(chosen = settings) {
   one.say({ t: 'create', game: 'flashcards', settings: chosen });
   const { code } = one.room;
   two.say({ t: 'join', game: 'flashcards', code });
+  one.ready();
+  two.ready();
   const go = () => vi.advanceTimersByTime(COUNTDOWN_MS);
   const answer = (who: typeof one, index: number, round = who.room.round) =>
     who.say({ t: 'answer', round, index, text: reveal(who.room.deck[index]!).answers[0]!.romaji });
@@ -130,10 +134,10 @@ test('only the host restarts, and old answers and timers cannot touch the new ro
   const { one, two, go, answer } = pair();
   go();
   answer(one, 0);
-  two.say({ t: 'restart', settings });
+  two.say({ t: 'restart', round: 1, game: 'flashcards', settings });
   expect(two.room.round).toBe(1);
   vi.advanceTimersByTime(40_000);
-  one.say({ t: 'restart', settings: { ...settings, seconds: 60 } });
+  one.say({ t: 'restart', round: 1, game: 'flashcards', settings: { ...settings, seconds: 60 } });
   expect(two.room).toMatchObject({ round: 2, phase: 'playing' });
   expect(two.room.seats.map((s) => s!.progress.index)).toEqual([0, 0]);
   go();
@@ -153,10 +157,13 @@ test('player 1 can go and share the link: the lobby waits and starts when they r
   vi.advanceTimersByTime(5 * 60_000);
   const two = player(rooms);
   two.say({ t: 'join', game: 'flashcards', code });
+  two.ready();
   expect(two.room.phase).toBe('lobby');
   const back = player(rooms);
-  back.say({ t: 'resume', game: 'flashcards', code, token, takeover: true });
+  back.say({ t: 'resume', code, token, takeover: true });
   expect(back.last('welcome')?.seat).toBe(0);
+  expect(two.room.phase).toBe('lobby');
+  back.ready();
   expect(two.room.phase).toBe('playing');
 });
 
@@ -167,7 +174,7 @@ test('a dropped player gets their seat and score back mid-round', () => {
   two.drop();
   expect(one.room.seats[1]!.here).toBe(false);
   const back = player(rooms);
-  back.say({ t: 'resume', game: 'flashcards', code, token: two.last('welcome')!.token, takeover: false });
+  back.say({ t: 'resume', code, token: two.last('welcome')!.token, takeover: false });
   expect(back.room.seats[1]).toMatchObject({ here: true, progress: { index: 1, score: 1 } });
   vi.advanceTimersByTime(AWAY_MS / 2);
   expect(back.room.phase).toBe('playing');
@@ -177,13 +184,13 @@ test('a seat in use is only taken over by the tab that owns it', () => {
   const { rooms, one, code } = pair();
   const { token } = one.last('welcome')!;
   const other = player(rooms);
-  other.say({ t: 'resume', game: 'flashcards', code, token, takeover: false });
+  other.say({ t: 'resume', code, token, takeover: false });
   expect(other.last('taken')).toBeDefined();
   const guess = player(rooms);
-  guess.say({ t: 'resume', game: 'flashcards', code, token: 'f'.repeat(32), takeover: true });
+  guess.say({ t: 'resume', code, token: 'f'.repeat(32), takeover: true });
   expect(guess.last('taken')).toBeDefined();
   const reload = player(rooms);
-  reload.say({ t: 'resume', game: 'flashcards', code, token, takeover: true });
+  reload.say({ t: 'resume', code, token, takeover: true });
   expect(reload.last('welcome')?.seat).toBe(0);
   expect(one.last('end')?.reason).toBe('moved');
   one.drop();
@@ -219,7 +226,7 @@ test('a second player clearing the deck cannot put off the end', () => {
 test('a malformed token is refused without an error', () => {
   const { rooms, code } = pair();
   const odd = player(rooms);
-  odd.say({ t: 'resume', game: 'flashcards', code, token: 'é'.repeat(32), takeover: true });
+  odd.say({ t: 'resume', code, token: 'é'.repeat(32), takeover: true });
   expect(odd.last('taken')).toBeDefined();
 });
 
@@ -295,6 +302,8 @@ test('a guest seat goes only to the token that asked for it', () => {
   expect(other.last('end')?.reason).toBe('full');
   again.say({ t: 'join', game: 'flashcards', code, token });
   expect(again.last('welcome')).toMatchObject({ seat: 1, token });
+  one.ready();
+  again.ready();
   expect(again.room.round).toBe(1);
 });
 
@@ -306,20 +315,16 @@ test('a made-up token that is not a real one is replaced', () => {
   expect(two.last('welcome')?.token).toMatch(/^[0-9a-f]{32}$/);
 });
 
-test('a room only opens for its own game', () => {
+test('a new player needs a link that names the right game', () => {
   const rooms = new Rooms();
   const host = player(rooms);
   host.say({ t: 'create', game: 'flashcards', settings });
   const { code } = host.room;
   expect(host.room.game).toBe('flashcards');
-  const { token } = host.last('welcome')!;
   for (const game of ['words', 'constructor', undefined, 7] as unknown as 'flashcards'[]) {
     const lost = player(rooms);
     lost.say({ t: 'join', game, code });
     expect(lost.last('end')?.reason).toBe('gone');
-    const back = player(rooms);
-    back.say({ t: 'resume', game, code, token, takeover: true });
-    expect(back.last('end')?.reason).toBe('gone');
     const maker = player(rooms);
     maker.say({ t: 'create', game: (String(game) === 'words' ? 'nope' : game) as 'flashcards', settings });
     expect(maker.last('end')?.reason).toBe('invalid');
@@ -339,6 +344,8 @@ test.each([
   const [one, two] = [player(rooms), player(rooms)];
   one.say({ t: 'create', game, settings: chosen });
   two.say({ t: 'join', game, code: one.room.code });
+  one.ready();
+  two.ready();
   expect(two.room.deck).toEqual(one.room.deck);
   vi.advanceTimersByTime(COUNTDOWN_MS);
   const { deck, round } = one.room;
@@ -359,4 +366,128 @@ test.each([
     expect(Object.keys(message).toSorted()).toEqual(['progress', 'round', 'seat', 't']);
     expect(Object.keys(message.progress).toSorted()).toEqual(['helped', 'index', 'score']);
   }
+});
+
+/** A finished flashcards race, ready for a rematch. */
+function finished() {
+  const race = pair();
+  race.go();
+  race.answer(race.one, 0);
+  vi.advanceTimersByTime(45_000 + GRACE_MS);
+  expect(race.one.room.phase).toBe('results');
+  const change = (game: GameId, chosen: object, round = 1) => race.one.say({ t: 'restart', round, game, settings: chosen as Settings });
+  return { ...race, change };
+}
+
+test.each([['words', wordRules.defaults, 'one'], ['brush', brush.defaults, 'two'], ['numbers', numbers.defaults, 'one']] as const)(
+  'a rematch at %s: same seats, and it starts once both have loaded it', (game, chosen, first) => {
+    const race = finished();
+    const { one, two, code, change } = race;
+    change(game, chosen);
+    expect(two.room).toMatchObject({ code, game, phase: 'lobby', round: 1, deck: [], settings: chosen });
+    expect(two.room.seats.map((seat) => [seat!.here, seat!.ready, seat!.progress.score])).toEqual([[true, false, 0], [true, false, 0]]);
+    const second = first === 'one' ? 'two' : 'one';
+    race[first].ready();
+    race[first].ready();
+    vi.advanceTimersByTime(20_000);
+    expect(one.room.phase).toBe('lobby');
+    race[second].ready();
+    expect(one.room).toMatchObject({ phase: 'playing', round: 2, startAt: Date.now() + COUNTDOWN_MS });
+    expect(two.room).toEqual(one.room);
+    expect(one.last('welcome')?.seat).toBe(0);
+    expect(two.state.closed).toBe(false);
+  });
+
+test('a rematch of the same game starts at once', () => {
+  const { two, change } = finished();
+  change('flashcards', settings);
+  expect(two.room).toMatchObject({ phase: 'playing', round: 2 });
+});
+
+test('the game only changes from the results, and only for player 1', () => {
+  const { one, two, go } = pair();
+  const words = { t: 'restart', round: 1, game: 'words', settings: wordRules.defaults } as const;
+  one.say(words);
+  go();
+  one.say(words);
+  expect(one.room).toMatchObject({ game: 'flashcards', phase: 'playing', round: 1 });
+  vi.advanceTimersByTime(45_000 + GRACE_MS);
+  two.say(words);
+  expect(one.room).toMatchObject({ game: 'flashcards', phase: 'results' });
+});
+
+test('a rematch with a made-up game or settings changes nothing', () => {
+  const { one, change } = finished();
+  for (const game of ['constructor', '__proto__', undefined, 7]) change(game as GameId, wordRules.defaults);
+  change('words', { seconds: 1 });
+  change('numbers', { nope: true });
+  one.say({ t: 'restart', round: 1, game: 'words' } as never);
+  expect(one.room).toMatchObject({ game: 'flashcards', phase: 'results', round: 1 });
+});
+
+test('asking twice for a rematch, or too late, does nothing more', () => {
+  const { one, two, change } = finished();
+  change('words', wordRules.defaults);
+  change('words', wordRules.defaults);
+  change('numbers', numbers.defaults);
+  expect(two.room).toMatchObject({ game: 'words', phase: 'lobby' });
+  one.ready();
+  two.ready();
+  const { deck } = two.room;
+  change('words', wordRules.defaults);
+  change('flashcards', settings);
+  expect(two.room).toMatchObject({ game: 'words', phase: 'playing', round: 2, deck });
+});
+
+test('while a new game loads, old answers and the wrong kind of ready are ignored', () => {
+  const { one, two, change } = finished();
+  change('words', wordRules.defaults);
+  for (const who of [one, two]) {
+    who.say({ t: 'answer', round: 1, index: 0, text: 'a' });
+    who.say({ t: 'ready', round: 1, game: 'flashcards' });
+    who.say({ t: 'ready', round: 0, game: 'words' });
+  }
+  expect(one.room).toMatchObject({ phase: 'lobby', round: 1 });
+  expect(one.room.seats.map((seat) => seat!.ready)).toEqual([false, false]);
+});
+
+test('a player who drops during a switch comes back to the new game, and has to load it', () => {
+  const { rooms, one, two, code, change } = finished();
+  const { token } = two.last('welcome')!;
+  two.drop();
+  change('words', wordRules.defaults);
+  one.ready();
+  const back = player(rooms);
+  back.say({ t: 'resume', code, token, takeover: true });
+  expect(back.room).toMatchObject({ game: 'words', phase: 'lobby' });
+  back.ready();
+  expect(back.room.phase).toBe('playing');
+});
+
+test('dropping after saying ready holds the start until that player is back', () => {
+  const { rooms, one, two, code, change } = finished();
+  const { token } = two.last('welcome')!;
+  change('words', wordRules.defaults);
+  two.ready();
+  two.drop();
+  one.ready();
+  expect(one.room.phase).toBe('lobby');
+  const back = player(rooms);
+  back.say({ t: 'resume', code, token, takeover: true });
+  expect(one.room.phase).toBe('lobby');
+  back.ready();
+  expect(one.room.phase).toBe('playing');
+});
+
+test('leaving during a switch closes the room, and a stuck one closes by itself', () => {
+  const left = finished();
+  left.change('words', wordRules.defaults);
+  left.two.say({ t: 'leave' });
+  expect(left.one.last('end')?.reason).toBe('left');
+  const stuck = finished();
+  stuck.change('words', wordRules.defaults);
+  stuck.one.ready();
+  vi.advanceTimersByTime(IDLE_MS.lobby);
+  expect(stuck.one.last('end')?.reason).toBe('idle');
+  expect(vi.getTimerCount()).toBe(0);
 });

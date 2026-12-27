@@ -4,6 +4,7 @@ import { type Action, advance, COUNTDOWN_MS, start } from '../../shared/round.ts
 import { cue } from '../scene/cues.ts';
 import { play } from '../sound.ts';
 import { Icon } from '../ui/Icon.tsx';
+import { useAnswerHint } from './answerHint.ts';
 import { Board } from './Board.tsx';
 import { Clock, Countdown, isClosing, useNow } from './Clock.tsx';
 import { CountUp } from './CountUp.tsx';
@@ -12,6 +13,7 @@ import { useKit } from './kit.ts';
 import { finale } from './layout.ts';
 import { LastCard, Results } from './Results.tsx';
 import { Preparing } from './Waiting.tsx';
+import { ShowAnswer } from './ShowAnswer.tsx';
 import { SettingsDialog } from './SettingsDialog.tsx';
 import { usePrepared } from './usePrepared.ts';
 import { useRoundMusic } from './useRoundMusic.ts';
@@ -68,6 +70,10 @@ export function Solo({ settings, onStart, onExit }: Props) {
     }
   };
 
+  const ready = started && pausedAt === null && endedAt === null;
+  const canHelp = ready && !progress.helped && !done;
+  const { hinting, touch } = useAnswerHint(progress.index, canHelp);
+
   // Looking at the settings stops the clock. Closing them without a change picks up where it left off.
   const resume = () => {
     if (pausedAt === null) return;
@@ -112,11 +118,13 @@ export function Solo({ settings, onStart, onExit }: Props) {
         <Board deck={deck} progress={progress} tint="persimmon" running={started} />
         {pausedAt === null && <Countdown now={now} startAt={startAt} />}
       </div>
-      <LastCard card={deck[progress.index - 1]} deck={deck} />
+      <LastCard card={deck[progress.index - 1]} deck={deck}>
+        <ShowAnswer disabled={!canHelp} hinting={hinting} onHelp={() => act({ kind: 'help', index: progress.index })} />
+      </LastCard>
       <Input
-        card={deck[progress.index]} ready={started && pausedAt === null} helped={progress.helped}
+        card={deck[progress.index]} ready={ready} helped={progress.helped}
         onCorrect={(text) => act({ kind: 'answer', index: progress.index, text })}
-        onHelp={() => act({ kind: 'help', index: progress.index })}
+        onActivity={touch}
       />
       {dialog}
     </main>

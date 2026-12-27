@@ -3,10 +3,8 @@ import { useState } from 'react';
 import { scriptOf, type Settings } from '../../../shared/deck.ts';
 import { brush } from '../../../shared/games/brush.ts';
 import { judge, resample } from '../../../shared/ink.ts';
-import { Game } from '../../round/Game.tsx';
 import type { Kit } from '../../round/kit.ts';
 import { scriptOptions } from '../../round/scriptOptions.tsx';
-import type { GameProps } from '../registry.ts';
 import { loadStrokes } from './packs.ts';
 import { lastWritten, Paper } from './Paper.tsx';
 import { promptOf } from './prompt.ts';
@@ -58,6 +56,4 @@ const kit: Kit<Settings, ReturnType<typeof scriptOptions.toDraft>> = {
   options: scriptOptions,
 };
 
-export default function Brushwork(props: GameProps) {
-  return <Game kit={kit as unknown as Kit} {...props} />;
-}
+export default kit as unknown as Kit;

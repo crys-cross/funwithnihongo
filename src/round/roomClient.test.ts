@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { reveal } from '../../shared/answers.ts';
 import { defaultSettings } from '../../shared/deck.ts';
 import { flashcards } from '../../shared/games/flashcards.ts';
+import { wordRules } from '../../shared/games/words.ts';
 import { Rooms, type Connection } from '../../netlify/server/rooms.ts';
 import { COUNTDOWN_MS } from '../../shared/round.ts';
 import { RoomClient } from './roomClient.ts';
@@ -55,6 +56,12 @@ beforeEach(() => {
 });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
+/** Opens a race with its game already loaded. */
+const enter = (goal: ConstructorParameters<typeof RoomClient>[0], game = racing) => {
+  const client = new RoomClient(goal, game.id);
+  client.useGame(game);
+  return client;
+};
 const wait = (ms: number) => vi.advanceTimersByTime(ms);
 const answer = (client: RoomClient) => {
   const { mine, room } = client.view;
@@ -62,12 +69,12 @@ const answer = (client: RoomClient) => {
 };
 
 function race(chosen = settings) {
-  const one = new RoomClient({ t: 'create', settings: chosen }, racing);
+  const one = enter({ t: 'create', settings: chosen }, racing);
   one.open();
   wait(DELAY * 4);
   vi.stubGlobal('sessionStorage', storage());
   vi.stubGlobal('localStorage', storage());
-  const two = new RoomClient({ t: 'join', code: one.view.room!.code }, racing);
+  const two = enter({ t: 'join', code: one.view.room!.code }, racing);
   two.open();
   wait(DELAY * 4 + COUNTDOWN_MS);
   return { one, two, first: sockets[0]!, second: sockets[1]! };
@@ -102,7 +109,7 @@ test('answers typed while the connection is down arrive after it returns', () =>
 
 test('a restart throws away answers meant for the old round', () => {
   const { one, two } = race();
-  one.restart(settings);
+  one.restart('flashcards', settings);
   answer(two);
   wait(DELAY * 4);
   expect(two.view.room!.round).toBe(2);
@@ -129,18 +136,18 @@ test('closing the tab and opening the link again gives the seat back', () => {
   two.close();
   wait(1000);
   vi.stubGlobal('sessionStorage', storage());
-  const back = new RoomClient({ t: 'join', code: one.view.room!.code }, racing);
+  const back = enter({ t: 'join', code: one.view.room!.code }, racing);
   back.open();
   wait(DELAY * 5);
   expect(back.view).toMatchObject({ seat: 1, mine: { index: 1, score: 1 } });
 });
 
 test('opening your own link in another tab of the same browser joins as player 2', () => {
-  const one = new RoomClient({ t: 'create', settings }, racing);
+  const one = enter({ t: 'create', settings }, racing);
   one.open();
   wait(DELAY * 4);
   vi.stubGlobal('sessionStorage', storage());
-  const two = new RoomClient({ t: 'join', code: one.view.room!.code }, racing);
+  const two = enter({ t: 'join', code: one.view.room!.code }, racing);
   two.open();
   wait(DELAY * 8);
   expect(two.view.seat).toBe(1);
@@ -148,7 +155,7 @@ test('opening your own link in another tab of the same browser joins as player 2
 });
 
 test('a connection lost right after getting a seat still gets that seat back', () => {
-  const one = new RoomClient({ t: 'create', settings }, racing);
+  const one = enter({ t: 'create', settings }, racing);
   one.open();
   const hear = sockets[0]!.onmessage!;
   sockets[0]!.onmessage = (event) => {
@@ -167,7 +174,7 @@ test('a tab that vanished without closing: opening the link again waits for the 
   second.onmessage = () => {};
   vi.stubGlobal('sessionStorage', storage());
   vi.stubGlobal('localStorage', kept);
-  const back = new RoomClient({ t: 'join', code: one.view.room!.code }, racing);
+  const back = enter({ t: 'join', code: one.view.room!.code }, racing);
   back.open();
   wait(5000);
   expect(back.view).toMatchObject({ seat: null, ended: null });
@@ -259,7 +266,7 @@ test('an old invitation in another tab leaves a running race alone', () => {
   const kept = localStorage.getItem('yomise-seat');
   expect(kept).toContain(two.view.room!.code);
   vi.stubGlobal('sessionStorage', storage());
-  const other = new RoomClient({ t: 'join', code: 'ABCDEFGH' }, racing);
+  const other = enter({ t: 'join', code: 'ABCDEFGH' }, racing);
   other.open();
   wait(DELAY * 5);
   expect(other.view.ended).toBe('gone');
@@ -267,12 +274,12 @@ test('an old invitation in another tab leaves a running race alone', () => {
 });
 
 test('a guest cut off before hearing they have the seat gets it by trying again', () => {
-  const one = new RoomClient({ t: 'create', settings }, racing);
+  const one = enter({ t: 'create', settings }, racing);
   one.open();
   wait(DELAY * 4);
   vi.stubGlobal('sessionStorage', storage());
   vi.stubGlobal('localStorage', storage());
-  const two = new RoomClient({ t: 'join', code: one.view.room!.code }, racing);
+  const two = enter({ t: 'join', code: one.view.room!.code }, racing);
   two.open();
   // The server has the request, and its reply is on the way.
   wait(DELAY * 2 + 10);
@@ -283,16 +290,144 @@ test('a guest cut off before hearing they have the seat gets it by trying again'
   expect(two.view.room!.round).toBe(1);
 });
 
-test('a link with the wrong game is refused without losing the real seat', () => {
-  const { one, two } = race();
-  const { code } = one.view.room!;
-  two.close();
-  const lost = new RoomClient({ t: 'join', code }, { ...racing, id: 'words' });
+test('a new player with a link for the wrong game is refused', () => {
+  const one = enter({ t: 'create', settings }, racing);
+  one.open();
+  wait(DELAY * 4);
+  vi.stubGlobal('sessionStorage', storage());
+  vi.stubGlobal('localStorage', storage());
+  const lost = enter({ t: 'join', code: one.view.room!.code }, words);
   lost.open();
   wait(DELAY * 4);
   expect(lost.view.ended).toBe('gone');
-  const back = new RoomClient({ t: 'join', code }, racing);
+  expect(one.view.room!.seats[1]).toBeNull();
+});
+
+const words = { id: 'words', rules: wordRules } as unknown as typeof racing;
+/** Player 1 picks Crayon Words after a finished race. */
+function switched() {
+  const all = race();
+  wait(46_000);
+  expect(all.one.view.room!.phase).toBe('results');
+  all.one.restart('words', wordRules.defaults);
+  wait(DELAY * 2);
+  return all;
+}
+
+test('a rematch at another stall waits for both devices, on the same connections', () => {
+  const { one, two } = switched();
+  expect(two.view).toMatchObject({ status: 'open', seat: 1, room: { game: 'words', phase: 'lobby' } });
+  one.useGame(words);
+  wait(20_000);
+  expect(one.view.room!.phase).toBe('lobby');
+  two.useGame(words);
+  wait(DELAY * 2);
+  expect(one.view.room).toMatchObject({ phase: 'playing', round: 2 });
+  expect(two.view.room).toEqual(one.view.room);
+  expect(sockets).toHaveLength(2);
+});
+
+test('a connection lost while the new game loads still gets into the round', () => {
+  const { one, two, second } = switched();
+  one.useGame(words);
+  second.cut();
+  two.useGame(words);
+  wait(DELAY * 8);
+  expect(two.view).toMatchObject({ status: 'open', room: { game: 'words', phase: 'playing' } });
+});
+
+test('an answer kept from before the switch never reaches the new game', () => {
+  const { one, two, first, second } = race();
+  second.cut();
+  answer(two);
+  // Player 2 can't get through until the round is over.
+  const real = rooms.receive.bind(rooms);
+  rooms.receive = (connection, raw) => { if (connection === first.connection) real(connection, raw); };
+  wait(46_000);
+  rooms.receive = real;
+  one.restart('words', wordRules.defaults);
+  one.useGame(words);
+  wait(12_000);
+  two.useGame(words);
+  wait(DELAY * 4);
+  expect(two.view.room).toMatchObject({ game: 'words', phase: 'playing', round: 2 });
+  expect(two.view.mine).toEqual({ index: 0, score: 0, helped: false });
+});
+
+test('reloading with a link from before the switch gives the seat back, in the new game', () => {
+  const { one, two } = switched();
+  one.useGame(words);
+  two.close();
+  const back = enter({ t: 'join', code: one.view.room!.code }, racing);
   back.open();
   wait(DELAY * 4);
-  expect(back.view).toMatchObject({ seat: 1, status: 'open', ended: null });
+  expect(back.view).toMatchObject({ seat: 1, ended: null, room: { game: 'words', phase: 'lobby' } });
+  back.useGame(words);
+  wait(DELAY * 4);
+  expect(back.view.room!.phase).toBe('playing');
+});
+
+test('with storage blocked, a switch and a dropped connection still work', () => {
+  const blocked = { getItem() { throw new Error(); }, setItem() { throw new Error(); }, removeItem() { throw new Error(); } };
+  vi.stubGlobal('sessionStorage', blocked);
+  vi.stubGlobal('localStorage', blocked);
+  const one = enter({ t: 'create', settings }, racing);
+  one.open();
+  wait(DELAY * 4);
+  vi.stubGlobal('sessionStorage', blocked);
+  vi.stubGlobal('localStorage', blocked);
+  const two = enter({ t: 'join', code: one.view.room!.code }, racing);
+  two.open();
+  wait(52_000);
+  one.restart('words', wordRules.defaults);
+  wait(DELAY * 2);
+  sockets[1]!.cut();
+  one.useGame(words);
+  two.useGame(words);
+  wait(DELAY * 8);
+  expect(two.view).toMatchObject({ seat: 1, room: { game: 'words', phase: 'playing' } });
+});
+
+test('waiting for a game to load never floods the server', () => {
+  const { one, two } = switched();
+  const heard: unknown[] = [];
+  const real = rooms.receive.bind(rooms);
+  rooms.receive = (connection, raw) => { heard.push(raw); real(connection, raw); };
+  one.useGame(words);
+  wait(10_000);
+  two.useGame(words);
+  wait(1000);
+  expect(heard.filter((m) => (m as { t: string }).t === 'ready')).toHaveLength(2);
+});
+
+test('a race can connect before its game has loaded, and waits for it', () => {
+  const one = new RoomClient({ t: 'create', settings }, 'flashcards');
+  one.open();
+  wait(DELAY * 4);
+  expect(one.view.room!.phase).toBe('lobby');
+  vi.stubGlobal('sessionStorage', storage());
+  vi.stubGlobal('localStorage', storage());
+  const two = enter({ t: 'join', code: one.view.room!.code });
+  two.open();
+  wait(DELAY * 8);
+  expect(two.view.room!.phase).toBe('lobby');
+  one.useGame(racing);
+  wait(DELAY * 4);
+  expect(two.view.room!.phase).toBe('playing');
+});
+
+test('after a switch, the first invitation in a new tab waits for the seat of a tab that vanished', () => {
+  const { one, second } = switched();
+  one.useGame(words);
+  // Player 2's tab is gone, but the server hasn't noticed yet.
+  second.onmessage = () => {};
+  second.send = () => {};
+  vi.stubGlobal('sessionStorage', storage());
+  const back = enter({ t: 'join', code: one.view.room!.code });
+  back.open();
+  wait(3000);
+  expect(back.view).toMatchObject({ seat: null, ended: null });
+  rooms.disconnect(second.connection);
+  wait(5000);
+  expect(back.view).toMatchObject({ seat: 1, room: { game: 'words' } });
 });

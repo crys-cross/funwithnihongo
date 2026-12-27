@@ -2,6 +2,17 @@
 
 Newest first. Each entry is headed `## X.Y.Z (YYYY-MM-DD): Title`
 
+## 0.7.0 (2026-12-27): Race at the next stall
+
+- "Race again" lists all four games, with the current one lit up. Pick the same one to start at once, or another to check its settings first. Both players move to that stall without a new link.
+- After a race, player 2 sees "Don't leave yet! Player 1 can ask for a rematch.", and "Leave" opens after 3 seconds.
+- "Show answer" is now a round "?" button on the left, away from where a submit button would be. After 5 seconds without typing or drawing, a bubble says what it does.
+- The answer box fills its whole row, and in Brushwork, Undo and Clear share it.
+- The invite appears straight away, while the game is still loading.
+- If a game doesn't finish loading, you can try again.
+- Fixed in races: asking for an answer just after clearing the deck could crash the results.
+- Fixed in races: if player 2 cancelled just as their connection dropped, player 1 was left waiting.
+
 ## 0.6.0 (2026-12-27): The painted market
 
 - A new look for the whole site, like a hand-painted anime film: painted houses, tall evening clouds, a pagoda, wet stone, and shrine steps between Flashcards and Brushwork.

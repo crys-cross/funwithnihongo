@@ -1,11 +1,5 @@
-import { type ComponentType, lazy } from 'react';
 import type { GameId } from '../../shared/games/types.ts';
-
-export type GameProps = {
-  /** Room code from a join link, if the player followed one. */
-  joinCode: string | null;
-  onExit: () => void;
-};
+import type { Kit } from '../round/kit.ts';
 
 export type OpenGame = {
   open: true;
@@ -21,7 +15,8 @@ export type OpenGame = {
   /** The roof's stripes, and seven things on the counter: characters, or crayon drawings. */
   roof: 'persimmon' | 'dusk' | 'lamp' | 'teal';
   wares: string[];
-  Component: ComponentType<GameProps>;
+  /** Fetches the game's own code. */
+  loadKit: () => Promise<Kit>;
 };
 /** What gives away that something is going on behind the shutter. */
 export type Tease = 'light' | 'hammer' | 'peek';
@@ -40,7 +35,7 @@ export const games: Game[] = [
     roof: 'persimmon',
     wares: ['か', 'ネ', '山', 'め', 'ト', '火', 'ゆ'],
     cloth: ['あいうえお', 'カキクケコ', '日月火水木'],
-    Component: lazy(() => import('./flashcards/index.tsx')),
+    loadKit: () => import('./flashcards/index.tsx').then((game) => game.default),
   },
   {
     open: true,
@@ -52,7 +47,7 @@ export const games: Game[] = [
     roof: 'dusk',
     wares: ['永', '和', '夢', '花', '風', '月', '心'],
     cloth: ['いろはにほ', 'へとちりぬ', '永字八法筆'],
-    Component: lazy(() => import('./brush/index.tsx')),
+    loadKit: () => import('./brush/index.tsx').then((game) => game.default),
   },
   {
     open: true,
@@ -73,7 +68,7 @@ export const games: Game[] = [
       'B red 10 66 26 46 40 30 64 30 78 48 92 66\nC blk 28 72 10\nC blk 72 72 10',
     ],
     cloth: ['ことばの絵', 'たべものや', '犬猫山川花'],
-    Component: lazy(() => import('./words/index.tsx')),
+    loadKit: () => import('./words/index.tsx').then((game) => game.default),
   },
   {
     open: true,
@@ -85,7 +80,9 @@ export const games: Game[] = [
     roof: 'teal',
     wares: ['一', '三', '五', '七', '百', '千', '万'],
     cloth: ['一二三四五', '六七八九十', '百千万億兆'],
-    Component: lazy(() => import('./numbers/index.tsx')),
+    loadKit: () => import('./numbers/index.tsx').then((game) => game.default),
   },
   { open: false, id: 'soon-3', tease: 'peek' },
 ];
+
+export const openGames = games.filter((game) => game.open);

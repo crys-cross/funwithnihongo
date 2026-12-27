@@ -3,9 +3,7 @@ import type { CSSProperties } from 'react';
 import { wordRules, type WordSettings } from '../../../shared/games/words.ts';
 import { continuesMeaning, isMeaning, readCard } from '../../../shared/words/words.ts';
 import { AnswerBox } from '../../round/AnswerBox.tsx';
-import { Game } from '../../round/Game.tsx';
 import type { Kit } from '../../round/kit.ts';
-import type { GameProps } from '../registry.ts';
 import { Drawing } from './Drawing.tsx';
 import { names, wordOptions } from './options.tsx';
 import { colorsOf, loadPictures, picturesReady } from './pictures.ts';
@@ -54,6 +52,4 @@ const kit: Kit<WordSettings, ReturnType<typeof wordOptions.toDraft>> = {
   options: wordOptions,
 };
 
-export default function CrayonWords(props: GameProps) {
-  return <Game kit={kit as unknown as Kit} {...props} />;
-}
+export default kit as unknown as Kit;

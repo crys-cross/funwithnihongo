@@ -20,7 +20,7 @@ let written: Point[][] = [];
 export const lastWritten = () => written;
 
 /** A sheet to write on. The card is answered as soon as the drawing is right. */
-export function Paper({ card, ready, helped, onCorrect, onHelp }: InputProps) {
+export function Paper({ card, ready, helped, onCorrect, onActivity }: InputProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const motion = useMotion();
   // Drawn in shares of the sheet's height from its middle, so a turned phone keeps the ink.
@@ -69,12 +69,12 @@ export function Paper({ card, ready, helped, onCorrect, onHelp }: InputProps) {
     if (current.current) ink(ctx, place(current.current.stroke), height * 0.062, false);
   });
 
-  // A new card is a new sheet.
+  // A new card is a new sheet, and so is a card to trace.
   useEffect(() => {
     current.current = null;
     setStrokes([]);
     setHint('');
-  }, [card]);
+  }, [card, helped]);
 
   // So does a stroke that was still being drawn when the round stopped.
   useEffect(() => { if (!ready) { current.current = null; redraw(); } }, [ready, redraw]);
@@ -120,11 +120,13 @@ export function Paper({ card, ready, helped, onCorrect, onHelp }: InputProps) {
     event.currentTarget.setPointerCapture(event.pointerId);
     current.current = { id: event.pointerId, stroke: [{ ...spot(event), wide: 0.8 }], at: event.timeStamp };
     setHint('');
+    onActivity();
     redraw();
   };
   const move = (event: PointerEvent<HTMLCanvasElement>) => {
     const { current: now } = current;
     if (now?.id !== event.pointerId) return;
+    onActivity();
     // Fast fingers move several times between frames.
     const steps = event.nativeEvent.getCoalescedEvents?.() ?? [];
     for (const step of steps.length ? steps : [event.nativeEvent]) {
@@ -143,6 +145,7 @@ export function Paper({ card, ready, helped, onCorrect, onHelp }: InputProps) {
     const { current: now } = current;
     if (now?.id !== event.pointerId) return;
     current.current = null;
+    onActivity();
     const all = [...strokes, now.stroke];
     setStrokes(all);
     if (!ready || !card) return;
@@ -160,7 +163,7 @@ export function Paper({ card, ready, helped, onCorrect, onHelp }: InputProps) {
     redraw();
   };
 
-  const change = (next: Drawn[]) => { current.current = null; setStrokes(next); setHint(''); };
+  const change = (next: Drawn[]) => { current.current = null; setStrokes(next); setHint(''); onActivity(); };
   return (
     <div className="answer writing">
       <canvas
@@ -173,7 +176,6 @@ export function Paper({ card, ready, helped, onCorrect, onHelp }: InputProps) {
       <div className="writing-tools">
         <button type="button" className="plain-button" disabled={!strokes.length} onClick={() => change(strokes.slice(0, -1))}>Undo</button>
         <button type="button" className="plain-button" disabled={!strokes.length} onClick={() => change([])}>Clear</button>
-        <button type="button" className="plain-button" disabled={!ready || helped || !card} onClick={() => { change([]); onHelp(); }}>Show answer</button>
       </div>
     </div>
   );

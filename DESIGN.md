@@ -55,6 +55,8 @@ The shrine steps stand between Flashcards and Brushwork, once, as a landmark. On
 
 When a phone keyboard leaves little room, the card gets the height and everything else moves beside it: score and last reading left, stall cat right. In a race, the two boards sit side by side.
 
+"Show answer" is a round "?" at the left end of the row above the answer box, opposite the cat and away from where a submit button would be. The answer box has its own row to itself. With little room, the button goes in the margin beside the card, next to the score, or at the left end of the answer row in the shortest races. It never costs the card any height.
+
 ## Signature elements
 | Element | Rule for using it |
 |---|---|
@@ -63,6 +65,8 @@ When a phone keyboard leaves little room, the card gets the height and everythin
 | LED noren | One per open stall, showing that game's characters. Never used as a texture elsewhere. |
 | Lantern button | The one main action on a screen: a pill of glowing paper. Everything else is night glass with a fine rim. |
 | Paper slip | Settings, invites and credits: ink on paper, like a stall's order slip |
+| Hint bubble | A small paper speech bubble that says "Show answer" beside its button after 5 seconds without typing or drawing. It may cover the last reading for a moment, never the card or the score. |
+| Stall list | How player 1 picks a rematch: each stall's sign on the order slip, with the current one lit like a lantern. |
 | Fireworks | Every right answer earns a burst that's easy to see, never hidden by the card or keyboard. A volley at the finish. The shapes take turns: chrysanthemum, ring and willow, and 完 at the finish. Sparks cover what's behind them, because light added to indigo turns orange pink. In coop, on that player's side in their color. |
 | Painted sky | Tall coral and violet clouds, stars, and a soft moon behind the clouds during games. Fireworks light the clouds. Phones get the full view too, but no street lanterns, because they'd hang behind the answer box. |
 | Wet stone | The ground mirrors what's really there: roofs, lamps, windows and sky, softly and in streaks. It darkens toward the bottom so the menu stays readable. |
@@ -81,6 +85,8 @@ The market is alive before anyone touches it. Lanterns sway, the cloth stirs, em
 The biggest moments belong to the player: a right answer, a streak, a full lantern string, the finish. During a round, the energy goes around the card, not on it.
 
 Animation is on by default for everyone, even when the device asks for reduced motion, because that setting hid the fireworks from players who had only turned off Windows effects. A small "Animation: on" switch sits on the entry screen and beside Credits on the street, and the choice is remembered. When it's off, the scene holds still and the camera cuts.
+
+Asking player 2 to stay after a race is the one message that pulses: three slow pulses of light behind the words while "Leave" is held. The words themselves never fade.
 
 ## Sound
 Festival music and effects, all generated in the browser: taiko, hand bell, plucked strings and a bamboo flute, in one scale so they always fit together.
@@ -135,3 +141,4 @@ Three drafts, from Japanese painting to anime. They're in `temporary screenshots
 ## Known issues
 - With a phone on its side, Brushwork's cat can touch the edge of the fullscreen button.
 - On the smallest phones (320px wide), race cards are small (58px tall) with the keyboard open.
+- In a Crayon Words race on a screen 320px wide and about 300px tall or less, the word is cramped or hidden on the player's own card.

@@ -3,9 +3,7 @@ import type { CSSProperties } from 'react';
 import { toRomaji } from 'wanakana';
 import { continuesNumber, isKanji, isNumber, kanjiGroups, LONGEST, numbers, type NumberSettings, readingOf, showReading, valueOf } from '../../../shared/games/numbers.ts';
 import { AnswerBox } from '../../round/AnswerBox.tsx';
-import { Game } from '../../round/Game.tsx';
 import type { InputProps, Kit } from '../../round/kit.ts';
-import type { GameProps } from '../registry.ts';
 import { Abacus } from './Abacus.tsx';
 import { numberOptions, plain } from './options.tsx';
 
@@ -61,6 +59,4 @@ const kit: Kit<NumberSettings, ReturnType<typeof numberOptions.toDraft>> = {
   options: numberOptions,
 };
 
-export default function LuckyNumbers(props: GameProps) {
-  return <Game kit={kit as unknown as Kit} {...props} />;
-}
+export default kit as unknown as Kit;

@@ -1,32 +1,44 @@
 import './round.css';
 import { useState } from 'react';
 import { flushSync } from 'react-dom';
-import type { BaseSettings } from '../../shared/games/types.ts';
+import type { BaseSettings, GameId } from '../../shared/games/types.ts';
 import { useVisibleArea } from '../ui/useVisibleArea.ts';
-import type { GameProps } from '../games/registry.ts';
 import { Coop, type CoopGoal } from './Coop.tsx';
-import { type Kit, KitContext } from './kit.ts';
+import { KitContext } from './kit.ts';
 import { Modes } from './Modes.tsx';
 import { loadSettings, saveSettings } from './settings.ts';
 import { SettingsDialog } from './SettingsDialog.tsx';
 import { Solo } from './Solo.tsx';
+import { useGameKit } from './useGameKit.ts';
+import { Preparing } from './Waiting.tsx';
 
+type Props = {
+  id: GameId;
+  /** Room code from a join link, if the player followed one. */
+  joinCode: string | null;
+  /** The race moved to another stall. */
+  onStall: (id: GameId) => void;
+  onExit: () => void;
+};
 type Screen = { at: 'modes' } | { at: 'solo'; settings: BaseSettings; id: number } | { at: 'coop'; goal: CoopGoal; id: number };
 
-/** One game, from choosing solo or coop to its last result. */
-export function Game({ kit, ...props }: GameProps & { kit: Kit }) {
-  return <KitContext value={kit}><Screens kit={kit} {...props} /></KitContext>;
-}
-
-function Screens({ kit, joinCode, onExit }: GameProps & { kit: Kit }) {
+/** A stall's game, from choosing solo or coop to its last result. A race can move it to another stall without closing it. */
+export default function Game({ id: game, joinCode, onStall, onExit }: Props) {
   useVisibleArea();
   const [screen, setScreen] = useState<Screen>(joinCode ? { at: 'coop', goal: { t: 'join', code: joinCode }, id: 0 } : { at: 'modes' });
   const [choosing, setChoosing] = useState<'solo' | 'coop' | null>(null);
+  const { kit, failed, retry } = useGameKit(game);
   const toModes = () => {
     // Reloading after leaving mustn't join again.
     if (location.search) history.replaceState(null, '', '/');
     setScreen({ at: 'modes' });
   };
+
+  // A race loads its own game, because the room decides which one that is.
+  if (screen.at === 'coop') {
+    return <Coop key={screen.id} goal={screen.goal} game={game} onStall={onStall} onExit={toModes} onNewRoom={() => { toModes(); setChoosing('coop'); }} />;
+  }
+  if (!kit) return <main className="round"><Preparing failed={failed} onRetry={retry} onLeave={onExit} /></main>;
 
   const begin = (mode: 'solo' | 'coop', settings: BaseSettings) => {
     saveSettings(kit, settings);
@@ -39,12 +51,12 @@ function Screens({ kit, joinCode, onExit }: GameProps & { kit: Kit }) {
     document.querySelector<HTMLInputElement>('.answer input')?.focus();
   };
 
-  if (screen.at === 'solo') return <Solo key={screen.id} settings={screen.settings} onStart={(s) => begin('solo', s)} onExit={toModes} />;
-  if (screen.at === 'coop') return <Coop key={screen.id} goal={screen.goal} onExit={toModes} onNewRoom={() => { toModes(); setChoosing('coop'); }} />;
   return (
-    <>
-      <Modes onPick={setChoosing} onExit={onExit} />
-      {choosing && (
+    <KitContext value={kit}>
+      {screen.at === 'solo'
+        ? <Solo key={screen.id} settings={screen.settings} onStart={(s) => begin('solo', s)} onExit={toModes} />
+        : <Modes onPick={setChoosing} onExit={onExit} />}
+      {screen.at === 'modes' && choosing && (
         <SettingsDialog
           initial={loadSettings(kit)}
           action={choosing === 'solo' ? 'Start round' : 'Get the link'}
@@ -52,6 +64,6 @@ function Screens({ kit, joinCode, onExit }: GameProps & { kit: Kit }) {
           onClose={() => setChoosing(null)}
         />
       )}
-    </>
+    </KitContext>
   );
 }

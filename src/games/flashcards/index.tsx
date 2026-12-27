@@ -2,10 +2,8 @@ import { continuesReading, reveal } from '../../../shared/answers.ts';
 import { scriptOf, type Settings } from '../../../shared/deck.ts';
 import { flashcards } from '../../../shared/games/flashcards.ts';
 import { AnswerBox } from '../../round/AnswerBox.tsx';
-import { Game } from '../../round/Game.tsx';
 import type { Kit } from '../../round/kit.ts';
 import { scriptOptions } from '../../round/scriptOptions.tsx';
-import type { GameProps } from '../registry.ts';
 
 const checks = { isCorrect: flashcards.isCorrect, continues: continuesReading };
 const romaji = (card: string) => reveal(card).answers.map((a) => a.romaji).join(', ');
@@ -29,6 +27,4 @@ const kit: Kit<Settings, ReturnType<typeof scriptOptions.toDraft>> = {
   options: scriptOptions,
 };
 
-export default function Flashcards(props: GameProps) {
-  return <Game kit={kit as unknown as Kit} {...props} />;
-}
+export default kit as unknown as Kit;

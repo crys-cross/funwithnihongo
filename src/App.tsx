@@ -1,4 +1,4 @@
-import { type PointerEvent, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, type PointerEvent, Suspense, useEffect, useRef, useState } from 'react';
 import { games } from './games/registry.ts';
 import { Market } from './Market.tsx';
 import { play, setMood, startSound, toggleMuted, useMuted } from './sound.ts';
@@ -6,6 +6,8 @@ import { Comforts } from './ui/Comforts.tsx';
 import { Credits } from './ui/Credits.tsx';
 import { Icon } from './ui/Icon.tsx';
 import { useFullscreen } from './ui/useFullscreen.ts';
+
+const Game = lazy(() => import('./round/Game.tsx'));
 
 const SWIPE = 45;
 
@@ -139,7 +141,7 @@ export function App() {
 
       {playing && game.open && (
         <Suspense fallback={<p className="loading" role="status">Setting up the stall…</p>}>
-          <game.Component joinCode={joinCode} onExit={exit} />
+          <Game id={game.id} joinCode={joinCode} onStall={(id) => setStall(games.findIndex((g) => g.id === id))} onExit={exit} />
         </Suspense>
       )}
 

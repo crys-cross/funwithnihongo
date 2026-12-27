@@ -52,7 +52,7 @@ export function Perch() {
     const answer = round.querySelector('.answer')?.getBoundingClientRect();
     if (!answer) return null;
     const { left, right } = slot.current!.getBoundingClientRect();
-    const avoid = [...[...round.querySelectorAll('.card-space')].map(cardIn), ...boxesOf(round, '.board-score, .lantern-string, .round-bar'), ...boxesOf(document, '.corner')];
+    const avoid = [...[...round.querySelectorAll('.card-space')].map(cardIn), ...boxesOf(round, '.board-score, .lantern-string, .round-bar, .show-answer-dot, .is-hinting .show-answer-bubble'), ...boxesOf(document, '.corner')];
     return perchOn([
       { left, right, top: view.top, bottom: answer.top },
       // Beside the answer box, on the bottom edge of the page, when there's nothing but sky there.

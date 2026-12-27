@@ -40,7 +40,8 @@ function Fortune({ luck, onLanded }: { luck: Luck; onLanded: () => void }) {
 }
 
 export function Results({ title, children, helped, outOfOrder = [], actions, luck }: Props) {
-  const { id, Reviewed } = useKit();
+  // A race that stops before its game has loaded has no kit, and no cards to list either.
+  const kit = useKit();
   const results = useRef<HTMLDivElement>(null);
 
   // The lanterns from this round spread out around the words.
@@ -68,7 +69,7 @@ export function Results({ title, children, helped, outOfOrder = [], actions, luc
     const { left, right, top } = slip.getBoundingClientRect();
     const view = results.current!.getBoundingClientRect();
     const others = [...results.current!.children, ...document.querySelectorAll('.corner')].filter((el) => el !== slip).map((el) => el.getBoundingClientRect());
-    const seat = perchOn([{ left, right: right - 8, top: view.top, bottom: top }], view, others, builds[id]);
+    const seat = perchOn([{ left, right: right - 8, top: view.top, bottom: top }], view, others, builds[kit.id]);
     return seat && { ...seat, luck };
   });
 
@@ -88,14 +89,14 @@ export function Results({ title, children, helped, outOfOrder = [], actions, luc
         <section className="review" aria-labelledby="order-title">
           <h2 id="order-title">Right, but in a different stroke order</h2>
           <p>Press one to see the usual order.</p>
-          <ul>{outOfOrder.map((card) => <li key={card}><Reviewed card={card} /></li>)}</ul>
+          <ul>{outOfOrder.map((card) => <li key={card}><kit.Reviewed card={card} /></li>)}</ul>
         </section>
       )}
       {helped.length > 0 && (
         <section className="review" aria-labelledby="review-title">
           <h2 id="review-title">Cards you looked up</h2>
           <ul>
-            {helped.slice(0, 12).map((card) => <li key={card}><Reviewed card={card} /></li>)}
+            {helped.slice(0, 12).map((card) => <li key={card}><kit.Reviewed card={card} /></li>)}
           </ul>
           {helped.length > 12 && <p>And {helped.length - 12} more.</p>}
         </section>
@@ -105,10 +106,12 @@ export function Results({ title, children, helped, outOfOrder = [], actions, luc
 }
 
 /** The card just answered, so its meaning can be read without stopping. */
-export function LastCard({ card, deck, hint }: {
+export function LastCard({ card, deck, hint, children }: {
   card: string | undefined; deck: string[];
   /** The card on screen, once its answer is shown. Used where the card is too small to hold it. */
   hint?: string;
+  /** The "Show answer" button, at the other end from the stall cat. */
+  children: ReactNode;
 }) {
   const { Said, wordy, answer } = useKit();
   return (
@@ -116,6 +119,7 @@ export function LastCard({ card, deck, hint }: {
     <div className={`last-card${wordy(deck) ? ' is-wordy' : ''}`}>
       {hint && <p className="last-hint" aria-hidden="true">{answer(hint)}</p>}
       <p>{card && <Said card={card} />}</p>
+      {children}
       <Perch />
     </div>
   );

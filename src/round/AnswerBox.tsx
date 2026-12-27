@@ -20,7 +20,7 @@ const caretIn = ({ selectionStart: from, selectionEnd: to, value }: HTMLInputEle
   (from === to && to === value.length ? 'end' : value && from === 0 && to === value.length ? 'all' : 'inside');
 
 /** Accepts an answer as soon as it matches. Enter checks it by hand. */
-export function AnswerBox({ card, ready, onCorrect, onHelp, helped, checks, example, label, shown, inputMode, longest = 40 }: Props) {
+export function AnswerBox({ card, ready, onCorrect, onActivity, checks, example, label, shown, inputMode, longest = 40 }: Props) {
   const input = useRef<HTMLInputElement>(null);
   const [text, setText] = useState('');
   const [wrong, setWrong] = useState(false);
@@ -53,6 +53,7 @@ export function AnswerBox({ card, ready, onCorrect, onHelp, helped, checks, exam
 
   const change = (event: FormEvent<HTMLInputElement>) => {
     const { value } = event.currentTarget;
+    onActivity();
     // Japanese keyboards compose: wait until kana is confirmed. Android also "composes" plain
     // letters, which can be checked straight away.
     const { isComposing } = event.nativeEvent as InputEvent;
@@ -62,6 +63,7 @@ export function AnswerBox({ card, ready, onCorrect, onHelp, helped, checks, exam
   };
 
   const keys = (event: KeyboardEvent<HTMLInputElement>) => {
+    onActivity();
     // 229 is an Enter that only confirms a Japanese composition.
     if (event.key !== 'Enter' || event.nativeEvent.isComposing || event.keyCode === 229) return;
     event.preventDefault();
@@ -102,13 +104,6 @@ export function AnswerBox({ card, ready, onCorrect, onHelp, helped, checks, exam
         />
         {covered && <span className={`answer-cover${caret === 'all' ? ' is-picked' : ''}`} lang="ja" aria-hidden="true"><span>{cover}{focused && caret === 'end' && <i />}</span></span>}
       </div>
-      <button
-        type="button" className="plain-button" disabled={!ready || helped}
-        onPointerDown={(e) => e.preventDefault()}
-        onClick={() => { onHelp(); input.current?.focus(); }}
-      >
-        Show answer
-      </button>
       <p className="visually-hidden" role="status">{wrong ? 'Not quite. Try again.' : ''}</p>
     </div>
   );
